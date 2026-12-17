@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <img src="assets/pacman-b953f38.svg" width="820" alt="Pac-Man eating the contribution squares, last 12 months" />
+  <img src="assets/pacman-6663ec9.svg" width="820" alt="Pac-Man eating the contribution squares, last 12 months" />
 </p>
 
 <p align="center">
-  <img src="assets/numbers-79e5df7.svg" width="820" alt="Commits, pull requests, issues, repositories, and the languages, tools and libraries used in the public repos" />
+  <img src="assets/numbers-f25d7a4.svg" width="820" alt="Commits, pull requests, issues, repositories, and the languages, tools and libraries used in the public repos" />
 </p>
 
 ## About
