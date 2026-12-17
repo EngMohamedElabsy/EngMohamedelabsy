@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="assets/banner-8dbf981.svg" width="820" alt="Mohamed Elabsy, AI Engineer and Data Analyst" />
+  <img src="assets/banner-cb7ce0a.svg" width="820" alt="Mohamed Elabsy, AI Engineer and Data Analyst" />
 </p>
 
 <p align="center">
-  <img src="assets/pacman-029e487.svg" width="820" alt="Pac-Man eating the contribution squares, last 12 months" />
+  <img src="assets/pacman-b953f38.svg" width="820" alt="Pac-Man eating the contribution squares, last 12 months" />
 </p>
 
 <p align="center">
-  <img src="assets/numbers-482842e.svg" width="820" alt="Commits, pull requests, issues, repositories, and the languages, tools and libraries used in the public repos" />
+  <img src="assets/numbers-79e5df7.svg" width="820" alt="Commits, pull requests, issues, repositories, and the languages, tools and libraries used in the public repos" />
 </p>
 
 ## About
@@ -34,6 +34,7 @@ Predicts which users will stop driving with the app, from their own driving hist
 ---
 
 <p align="center">
+  <a href="https://www.facebook.com/Eng.Mohamed_Elabsy"><img src="assets/social-facebook-970fd0c.svg" width="26" alt="Facebook" /></a>
   <a href="https://www.linkedin.com/in/mohamed-elabsy-ai"><img src="assets/social-linkedin.svg" width="26" alt="LinkedIn" /></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://wa.me/EngMohamedElabsy"><img src="assets/social-whatsapp.svg" width="26" alt="WhatsApp" /></a>
