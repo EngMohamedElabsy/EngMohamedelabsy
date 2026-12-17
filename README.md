@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" width="820" alt="Mohamed Elabsy, AI Engineer and Data Analyst" />
+  <img src="assets/banner-8dbf981.svg" width="820" alt="Mohamed Elabsy, AI Engineer and Data Analyst" />
 </p>
 
 <p align="center">
@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/pacman-3afab78.svg" width="820" alt="Pac-Man eating the contribution squares, last 12 months" />
+  <img src="assets/pacman-494046a.svg" width="820" alt="Pac-Man eating the contribution squares, last 12 months" />
 </p>
 
 <p align="center">
