@@ -3,16 +3,6 @@
 </p>
 
 <p align="center">
-  <a href="https://www.linkedin.com/in/mohamed-elabsy-ai">LinkedIn</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/EngMohamedelabsy">GitHub</a>
-  &nbsp;·&nbsp;
-  <a href="https://t.me/Eng_Mohamed_Elabsy">Telegram</a>
-  &nbsp;·&nbsp;
-  <a href="https://wa.me/EngMohamedElabsy">WhatsApp</a>
-</p>
-
-<p align="center">
   <img src="assets/pacman-494046a.svg" width="820" alt="Pac-Man eating the contribution squares, last 12 months" />
 </p>
 
@@ -42,3 +32,11 @@ Predicts which users will stop driving with the app, from their own driving hist
 </p>
 
 ---
+
+<p align="center">
+  <a href="https://www.linkedin.com/in/mohamed-elabsy-ai"><img src="assets/social-linkedin.svg" width="26" alt="LinkedIn" /></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://wa.me/EngMohamedElabsy"><img src="assets/social-whatsapp.svg" width="26" alt="WhatsApp" /></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://t.me/Eng_Mohamed_Elabsy"><img src="assets/social-telegram.svg" width="26" alt="Telegram" /></a>
+</p>
