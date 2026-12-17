@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner-cb7ce0a.svg" width="820" alt="Mohamed Elabsy, AI Engineer and Data Analyst" />
+  <img src="assets/banner-949c87d.svg" width="820" alt="Mohamed Elabsy, AI Engineer and Data Analyst" />
 </p>
 
 <p align="center">
@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/numbers-b549c58.svg" width="820" alt="Commits, pull requests, issues, repositories, and the languages, tools and libraries used in the public repos" />
+  <img src="assets/numbers-efc842d.svg" width="820" alt="Commits, pull requests, issues, repositories, and the languages, tools and libraries used in the public repos" />
 </p>
 
 ## About

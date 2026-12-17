@@ -138,16 +138,16 @@ LANGS.append(('java','Java','19 files'))
 LC={'JavaScript':'#f1e05a','HTML':'#e34c26','CSS':'#9865cc','Jupyter':'#DA5B0B',
     'Python':'#3c81bb','T-SQL':'#e38c00','Java':'#b07219'}
 # ---- the stack, grouped, every entry traceable to one of his repos ----------
-TOOLS=[('git','Git'),('githubactions','GitHub Actions'),('docker','Docker'),(None,'Playwright'),
-       ('streamlit','Streamlit'),('customtkinter','customtkinter'),('Pygame','Pygame'),('Pillow','Pillow'),(None,'python-chess')]
-ML=[('scikitlearn','scikit-learn'),('XGBoost','XGBoost'),(None,'SMOTE'),('pandas','pandas'),('numpy','NumPy'),
-    (None,'Matplotlib'),(None,'Seaborn'),(None,'joblib')]
+TOOLS=[('git','Git'),('githubactions','GitHub Actions'),('docker','Docker'),('neutral','Playwright'),
+       ('streamlit','Streamlit'),('customtkinter','customtkinter'),('neutral','Pygame'),('Pillow','Pillow'),('neutral','python-chess')]
+ML=[('scikitlearn','scikit-learn'),('XGBoost','XGBoost'),('neutral','SMOTE'),('pandas','pandas'),('numpy','NumPy'),
+    ('neutral','Matplotlib'),('neutral','Seaborn'),('neutral','joblib')]
 FRONT=[('html5','HTML'),('css','CSS'),('javascript','JavaScript')]
-BACK=[('nodedotjs','Node.js'),('express','Express'),('mysql','MySQL'),('mongodb','MongoDB'),(None,'REST API'),
-      ('openjdk','Java Swing'),(None,'JDBC'),('microsoftsqlserver','SQL Server')]
+BACK=[('nodedotjs','Node.js'),('express','Express'),('mysql','MySQL'),('mongodb','MongoDB'),('neutral','REST API'),
+      ('neutral','Java Swing'),('neutral','JDBC'),('neutral','SQL Server')]
 # every item carries its own real mark: a brand icon from simple-icons, or the project's own logo file
 # (file, width at 16px tall) - every one of these sits beside its name in the chip
-MARKS={'XGBoost':('build/marks/mark-xgb-sq.png',16),'Pygame':('build/marks/mark-pygame.png',40),
+MARKS={'XGBoost':('build/marks/mark-xgb-sq.png',16),
        'Pillow':('build/marks/mark-pillow.png',14),'customtkinter':('build/marks/mark-ctk.png',16),
        'Python':('build/marks/mark-python.png',16)}   # official two-tone mark, never tinted
 import base64
@@ -179,13 +179,16 @@ def _slugof(label):
     return None
 def _has_mark(label):
     if label in MARKS: return True
-    return _slugof(label) is not None
+    return True
 def icon(slug,label,cx,cy,size=MS):
     out=[]
     if label in MARKS:
         uri,w0=markuri(label)
         w=round(w0*size/16.0,2)
         out.append(f'<image x="{round(cx,2)}" y="{round(cy,2)}" width="{w}" height="{size}" href="{uri}"/>')
+    elif slug=='neutral':
+        out.append(f'<rect x="{round(cx,2)}" y="{round(cy,2)}" width="{size}" height="{size}" rx="{round(size*0.28,2)}" fill="#1b2530" stroke="#2b3a4a" stroke-width="1"/>')
+        out.append(f'<circle cx="{round(cx+size/2,2)}" cy="{round(cy+size/2,2)}" r="{round(size*0.16,2)}" fill="#8b949e"/>')
     elif slug:
         paths,vb=load_icon(slug)
         k=size/vb
@@ -196,10 +199,10 @@ def icon(slug,label,cx,cy,size=MS):
 BARP=38.0          # row pitch in the languages block
 IBAR=30            # mark size there
 F_LAB=16.0; F_PCT=15.0; H_BAR=13
-PCTX=600.0; BARX=610.0; BARW=184.0
+PCTX=560.0; BARX=572.0; BARW=222.0
 y=104.0; plan=[]
 for cap,kind,items in SEC:
-    y+=38
+    y+=46
     if kind=='bars':
         plan.append((cap,kind,items,y-10,y))
         y+=len(items)*BARP+22
@@ -238,9 +241,18 @@ mx=max(p for _,_,p in LANGS if not isinstance(p,str))
 for cap,kind,items,capy,cy in plan:
     o.append(f'<text x="26" y="{capy}" font-family="{MONOF}" font-size="12" letter-spacing="1.6" fill="#5a626c">{cap}</text>')
     if kind=='bars':
+        # the whole split at a glance, in the same colours as the rows below
+        sx=26.0; SW=W3-52.0
+        o.append(f'<rect x="26" y="{cy-6}" width="{SW}" height="14" rx="7" fill="#161b22"/>')
+        for slug,label,pct in items:
+            if isinstance(pct,str): continue
+            w=SW*pct/100.0
+            o.append(f'<rect x="{sx:.1f}" y="{cy-6}" width="{max(1.5,w):.1f}" height="14" fill="{LC.get(label,"#39d353")}"/>')
+            sx+=w
+        cy+=24; capy+=24
         for k,(slug,label,pct) in enumerate(items):
             by=cy+k*BARP+26
-            o+=icon(slug,label,26,by-IBAR+2,IBAR)
+            o+=icon(slug,label,26,by-IBAR/2+2,IBAR)
             o.append(f'<text x="66" y="{by+6}" font-family="{MONOF}" font-size="{F_LAB}" fill="#c9d1d9">{label}</text>')
             if isinstance(pct,str):
                 o.append(f'<text x="{PCTX}" y="{by+6}" text-anchor="end" font-family="{MONOF}" font-size="{F_PCT}" fill="#8b949e">{pct}</text>')
