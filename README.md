@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/pacman.svg?v=3afab78" width="820" alt="Pac-Man eating the contribution squares, last 12 months" />
+  <img src="assets/pacman-3afab78.svg" width="820" alt="Pac-Man eating the contribution squares, last 12 months" />
 </p>
 
 <p align="center">
