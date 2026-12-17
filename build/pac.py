@@ -299,7 +299,7 @@ for gi,(colour,off0,g,side0) in enumerate(GS):
             ak.append(KTS2[i]); av.append('0' if hide[i] else '1')
     if ak[-1]<0.9999: ak.append(1.0); av.append(av[-1])
     if len(av)>1:
-        o.append(f'<animate attributeName="opacity" dur="{2*LOOP}s" repeatCount="indefinite" begin="{LEAD}s" keyTimes="{";".join("%.5f"%v for v in ak)}" values="{";".join(av)}"/>')
+        o.append(f'<animate attributeName="opacity" dur="{2*LOOP}s" repeatCount="indefinite" begin="{LEAD}s" calcMode="discrete" keyTimes="{";".join("%.5f"%v for v in ak)}" values="{";".join(av)}"/>')
     o.append('</g></g>')
 
 # ---- his own death: only on an unpowered contact, never while powered -------
