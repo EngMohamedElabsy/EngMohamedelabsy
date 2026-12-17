@@ -34,10 +34,7 @@ Predicts which users will stop driving with the app, from their own driving hist
 ---
 
 <p align="center">
-  <a href="https://www.facebook.com/Eng.Mohamed_Elabsy"><img src="assets/social-facebook-970fd0c.svg" width="26" alt="Facebook" /></a>
-  <a href="https://www.linkedin.com/in/mohamed-elabsy-ai"><img src="assets/social-linkedin.svg" width="26" alt="LinkedIn" /></a>
+  <a href="https://www.facebook.com/Eng.Mohamed_Elabsy"><img src="assets/social-facebook-970fd0c.svg" width="26" alt="Facebook" /></a>&nbsp;&nbsp;&nbsp;<a href="https://www.linkedin.com/in/mohamed-elabsy-ai"><img src="assets/social-linkedin.svg" width="26" alt="LinkedIn" /></a>&nbsp;&nbsp;&nbsp;<a href="https://wa.me/EngMohamedElabsy"><img src="assets/social-whatsapp.svg" width="26" alt="WhatsApp" /></a>&nbsp;&nbsp;&nbsp;<a href="https://t.me/Eng_Mohamed_Elabsy"><img src="assets/social-telegram.svg" width="26" alt="Telegram" /></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://wa.me/EngMohamedElabsy"><img src="assets/social-whatsapp.svg" width="26" alt="WhatsApp" /></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://t.me/Eng_Mohamed_Elabsy"><img src="assets/social-telegram.svg" width="26" alt="Telegram" /></a>
 </p>
