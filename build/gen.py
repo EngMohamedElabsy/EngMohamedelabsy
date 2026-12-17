@@ -1,5 +1,6 @@
 import re
 import json, random
+import os as _os; _os.makedirs('build/assets',exist_ok=True)
 g=json.load(open('build/grid.json'))
 weeks=g['weeks']; total=g['total'] or 9098
 random.seed(7)

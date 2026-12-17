@@ -1,4 +1,4 @@
-import json, math, sys, random, datetime
+import json, math, sys, random, datetime, os
 g=json.load(open('build/grid.json'))
 weeks=g['weeks']; total=g['total'] or sum(c['count'] for w in weeks for c in w if c)
 MONO="ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace"
@@ -102,7 +102,6 @@ o.append(f'<text x="76" y="17" font-family="{MONO}" font-size="10.5" fill="#7d85
 o.append(f'<text x="{W-20}" y="17" text-anchor="end" font-family="{MONO}" font-size="9" fill="#4d5560">synced {datetime.date.today().isoformat()}</text>')
 
 # ---- maze ------------------------------------------------------------------
-o.append(f'<g stroke="{WALL}" stroke-width="1.15" stroke-linecap="round" fill="none">')
 # keep only runs of 3+ cells, then cut every wall into pieces of at most 3 cells:
 # a long run of unused route is not a wall, and a line across the board is what he keeps seeing
 walls=[w for w in walls if (w[3]-w[2])>=2]
@@ -118,17 +117,7 @@ for w in walls:
             walls2.append(('h',w[1],c,min(c+2,w[3]))); c+=3
     else:
         walls2.append(w)
-walls=walls2
-for w in walls:
-    if w[0]=='v':
-        _,c,r1,r2=w
-        x=px(c,0)+DX/2
-        o.append(f'<line x1="{x:.1f}" y1="{py(r1)-4:.1f}" x2="{x:.1f}" y2="{py(r2)+4:.1f}"/>')
-    else:
-        _,r,c1,c2=w
-        y=py(r)+DY/2
-        o.append(f'<line x1="{px(c1,0)-4:.1f}" y1="{y:.1f}" x2="{px(c2,0)+4:.1f}" y2="{y:.1f}"/>')
-o.append('</g>')
+walls=[]          # no walls: he asked for the cells and nothing drawn between them
 
 # ---- ghost house around the cell the route starts from ----------------------
 hc,hr=PATHCELLS[0]
@@ -147,19 +136,21 @@ def lvl_of(c,r):
 # one pellet per eighth of the route, so a power moment happens all the way round
 # instead of all at the end. the pellet is the brightest cell in its window; a
 # window with no active day at all gets no pellet.
-NPEL=8
-PWIN=LOOP/NPEL
+MIN_GAP=12.0          # seconds between two power pellets, so power is never back to back
+PWIN=6.0              # how long a pellet keeps the ghosts frightened
 POWER=[]; PELLET={}
-for _w in range(NPEL):
-    _b=[(lvl_of(c,r),eaten(c,r)*LOOP,(c,r)) for (c,r) in AT
-        if min(NPEL-1,int(eaten(c,r)*LOOP/PWIN))==_w]
-    _b.sort(key=lambda x:(-x[0],x[1]))
-    if not _b or _b[0][0]==0:
-        print('window %d (%.1f-%.1f s): no active day at all, no pellet'%(_w,_w*PWIN,(_w+1)*PWIN)); continue
-    _c,_r=_b[0][2]
-    _t0=(eaten(_c,_r)-LEAD_TOUCH)*LOOP
-    POWER.append((_t0,_t0+4.0)); PELLET[(_c,_r)]=_b[0][0]
-    print('window %d (%.1f-%.1f s): pellet level %d at %.1f s, cell %s'%(_w,_w*PWIN,(_w+1)*PWIN,_b[0][0],_t0,(_c,_r)))
+_bright=sorted([(eaten(c,r)*LOOP,lvl_of(c,r),(c,r)) for (c,r) in AT if lvl_of(c,r)>=3])
+print('cells at level 3 or 4: %d, at route times %s'%(len(_bright),[round(t,1) for t,_,_ in _bright]))
+_last=-1e9
+for _t,_lv,_cell in _bright:
+    if _t-_last < MIN_GAP:            # too close to the pellet before it, same streak
+        continue
+    _t0=_t-LEAD_TOUCH*LOOP
+    POWER.append((_t0,_t0+PWIN)); PELLET[_cell]=_lv; _last=_t
+    print('pellet: level %d day at %.1f s, cell %s'%(_lv,_t0,_cell))
+if len(POWER)>1 and POWER[0][0]+LOOP-POWER[-1][0] < MIN_GAP:   # wrap-around check
+    print('dropping the last pellet: it would sit on top of the first one across the loop')
+    PELLET.pop(sorted(PELLET, key=lambda c: -(CUMF[c]*LOOP))[0]); POWER.pop()
 POWER.sort()
 PELLET_CELLS=sorted(PELLET)
 
@@ -181,11 +172,7 @@ for r in range(NR):
         k4=min(k3+0.0004,0.9995)
         an=(f'<animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD}s" '
             f'values="1;1;0;0;1;1" keyTimes="0;{k1:.4f};{k2:.4f};{k3:.4f};{k4:.4f};1"/>')
-        if (c,r) in PELLET:
-            o.append(f'<g><circle cx="{px(c,r):.1f}" cy="{py(r):.1f}" r="5.4" fill="{lev(lvl)}">{an}</circle>'
-                     f'<circle cx="{px(c,r):.1f}" cy="{py(r):.1f}" r="7.6" fill="none" stroke="{lev(lvl)}" stroke-width="1" opacity="0.45">{an}</circle></g>')
-        else:
-            o.append(f'<rect x="{px(c,r)-4:.1f}" y="{py(r)-4:.1f}" width="8" height="8" rx="1.7" fill="{lev(lvl)}">{an}</rect>')
+        o.append(f'<rect x="{px(c,r)-4:.1f}" y="{py(r)-4:.1f}" width="8" height="8" rx="1.7" fill="{lev(lvl)}">{an}</rect>')
 o.append('</g>')
 
 # ---- Pac-Man: path, facing, and a flash at every contact --------------------
@@ -213,17 +200,39 @@ GH=[('ff4d4d',[26.0,58.0],1.00,0.045),
 # each ghost runs the route at a constant fraction of his speed, so the gap closes
 # at a steady rate instead of in bursts. it is caught when the gap reaches zero and
 # then reappears ahead of him. white and frightened it runs at 0.55 of his pace.
-GS=[('ff4d4d',0.020,0.92),
-    ('ff9ff3',0.040,0.92),
-    ('4dd0e1',0.060,0.92),
-    ('ffb74d',0.080,0.92)]
-AHEAD_FLASH=0.045               # where a ghost reappears after touching him
-AHEAD_KILL=0.13                # further after being eaten, so it is not eaten twice
+GS=[('ff4d4d',0.020,0.78),
+    ('ff9ff3',0.040,0.78),
+    ('4dd0e1',0.060,0.78),
+    ('ffb74d',0.080,0.78)]
+AHEAD_FLASH=0.090               # where a ghost reappears after touching him
+AHEAD_KILL=0.13                 # fallback only: the region rule below normally decides
+# ---- where an eaten ghost comes back ----------------------------------------
+# not a fixed distance along the route: a point in a different part of the board
+# from where it was eaten, and ahead of him so it can be met again.
+_frac=[CUMF[c] for c in PATHCELLS]
+def pos_at(f):
+    f%=1.0
+    i=0
+    while i+1<len(_frac) and _frac[i+1]<=f: i+=1
+    return pts[i]
+def respawn_offset(t_now, rnd):
+    here=pos_at(t_now)
+    best=None; bestd=-1.0
+    for _ in range(500):
+        f=rnd.random()
+        rel=(f-t_now)%1.0
+        if rel<0.02 or rel>0.55: continue
+        p=pos_at(f)
+        d=math.hypot(p[0]-here[0], p[1]-here[1])
+        if d>300.0: return rel
+        if d>bestd: bestd=d; best=rel
+    return best if best is not None else AHEAD_KILL
 EATEN_PAUSE=0.30                # seconds a caught ghost stays off the board
 def window_end(tt):
     for a_,b_ in POWER:
         if a_<=tt<=b_: return b_
     return -1.0
+rnd=random.Random(SEED+11); kill_respawns=[]
 ghost_prog=[]; ghost_white=[]; ghost_hide=[]; flash_times=[]; kill_times=[]; contact_log=[]
 for colour,off0,f in GS:
     off=off0; prog=[]; white=[]; hide=[]; eaten_until=-1.0; coloured_until=-1.0
@@ -238,7 +247,7 @@ for colour,off0,f in GS:
             if pw:
                 kill_times.append(tt); contact_log.append((round(tt,2),colour,'eaten'))
                 eaten_until=tt+EATEN_PAUSE; coloured_until=window_end(tt)
-                off=AHEAD_KILL
+                off=respawn_offset(tt, rnd); kill_respawns.append((round(tt,1), colour, round(off,3)))
             else:
                 flash_times.append(tt); contact_log.append((round(tt,2),colour,'flash'))
                 off=AHEAD_FLASH
@@ -292,7 +301,7 @@ o.append('</g></g></g></g>')
 GHOST='M-6,6 L-6,0 A6,6 0 0 1 6,0 L6,6 L4.0,4.2 L2.0,6 L0,4.2 L-2.0,6 L-4.0,4.2 Z'
 for gi,(colour,off0,f) in enumerate(GS):
     prog=ghost_prog[gi]; white=ghost_white[gi]; hide=ghost_hide[gi]
-    o.append('<g><animate attributeName="opacity" dur="%ss" repeatCount="indefinite" begin="%.1fs" values="0;0.95;0.95;0" keyTimes="0;0.002;0.997;1"/>'%(LOOP,LEAD))
+    o.append('<g><animate attributeName="opacity" dur="%ss" repeatCount="indefinite" begin="%.1fs" values="0;1;1;0" keyTimes="0;0.002;0.997;1"/>'%(LOOP,LEAD))
     o.append('<animateMotion dur="%ss" repeatCount="indefinite" begin="%.1fs" calcMode="linear" keyTimes="%s" keyPoints="%s"><mpath href="#run"/></animateMotion>'
              %(LOOP,LEAD,';'.join('%.5f'%v for v in KTS),';'.join('%.5f'%v for v in prog)))
     o.append('<g transform="scale(1.52)">')
@@ -316,7 +325,7 @@ for gi,(colour,off0,f) in enumerate(GS):
     o.append('</g></g>')
 
 print('contacts that hit him:',len(ev),[round(x,1) for x in ev])
-print('power windows:',len(POWER),'kills:',sum(sum(h) for h in ghost_hide))
+print('power windows:',len(POWER),'kills:',sum(sum(h) for h in ghost_hide));print('eaten and where it came back (route offset ahead of him):',kill_respawns)
 
 ACTIVE=sum(1 for w in weeks for c in w if c and c['level']>0)
 o.append(f'<text x="{X0}" y="{H-28}" font-family="{MONO}" font-size="12" fill="#39d353">{total:,} contributions on {ACTIVE} active days</text>')
@@ -325,5 +334,6 @@ svg='\n'.join(o)
 if CLEAN:
     import re
     svg=re.sub(r'<g stroke="%s"[^>]*>.*?</g>\n?'%WALL,'',svg,flags=re.S)
+os.makedirs(os.path.dirname(OUT) or '.',exist_ok=True)
 open(OUT,'w').write(svg)
 print('pacman', W, H, 'cells', NP, 'route len', round(LEN), 'walls', len(walls), 'house door', door)
