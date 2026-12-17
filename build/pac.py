@@ -249,7 +249,7 @@ for gi,(colour,off0,g,side) in enumerate(GS):
     ghost_prog.append(prog); ghost_white.append(white); ghost_alpha.append(alpha); ghost_hide.append(hide)
 
 
-# ---- his own track: position keyed over two laps, with a jump at every death --
+# ---- his run: the continuous motion he has always had ------------------------
 _cum=[0.0]
 for _i in range(len(pts)-1):
     _cum.append(_cum[-1]+math.hypot(pts[_i+1][0]-pts[_i][0], pts[_i+1][1]-pts[_i][1]))
@@ -257,42 +257,14 @@ _ang=[]
 for _i in range(len(pts)-1):
     _dx=pts[_i+1][0]-pts[_i][0]; _dy=pts[_i+1][1]-pts[_i][1]
     _ang.append(round(math.degrees(math.atan2(_dy,_dx))))
-_frac=[c/LEN for c in _cum]
-def angle_at(f):
-    i=0
-    while i+1<len(_frac) and _frac[i+1]<=f%1.0: i+=1
-    return _ang[min(i,len(_ang)-1)]
-def xy_at(f):
-    i=0
-    while i+1<len(_frac) and _frac[i+1]<=f%1.0: i+=1
-    return pts[min(i,len(pts)-1)]
-
-_raw=sorted([d for d in pac_deaths if d<2*LOOP]+[d+LOOP for d in pac_deaths if d+LOOP<2*LOOP])
-_events=[]; _last=-1e9
-for _d in _raw:
-    if _d-_last>=16.0: _events.append(_d); _last=_d
-print('his deaths thinned to',len(_events),'over two laps')
-TRACK=[(0.0,0.0)]; t=0.0; f=0.0; jumps=[]
-for td in _events:
-    if td<=t+0.6: continue          # keep the keyTimes strictly increasing or Chrome drops the track
-    f=(f+(td-t)/LOOP)%1.0; t=td
-    before=f
-    TRACK.append((t,f)); TRACK.append((t+0.42,f))
-    f=(f+rnd.uniform(0.28,0.55))%1.0
-    TRACK.append((t+0.44,f))
-    p0=xy_at(before); p1=xy_at(f)
-    jumps.append((round(td,2), before, f, round(math.hypot(p0[0]-p1[0],p0[1]-p1[1]),0)))
-t_end=2*LOOP
-f=(f+(t_end-t)/LOOP)%1.0; TRACK.append((t_end,f))
-print('HIS RETURNS: time, from, to, distance on the board (units)')
-for j in jumps: print('  %6.2f s  %.3f -> %.3f  %.0f units'%j)
-_vals=[]
-for _tt,_ff in TRACK:
-    _x,_y=xy_at(_ff); _vals.append('%.1f,%.1f'%(_x,_y))
-o.append('<g><animateTransform attributeName="transform" type="translate" dur="%ss" repeatCount="indefinite" begin="%.1fs" calcMode="linear" keyTimes="%s" values="%s"/>'
-         %(2*LOOP,LEAD,';'.join('%.5f'%(tt/(2*LOOP)) for tt,_ in TRACK),';'.join(_vals)))
+o.append('<g><animateMotion dur="%ss" repeatCount="indefinite" begin="%.1fs"><mpath href="#run"/></animateMotion>'%(LOOP,LEAD))
+_rk=[0.0]; _rv=['%d'%_ang[0]]
+for _i in range(1,len(_ang)):
+    if _ang[_i]!=_ang[_i-1]:
+        _rk.append(min(_cum[_i]/LEN,0.9995)); _rv.append('%d'%_ang[_i])
+if _rk[-1]<0.9999: _rk.append(1.0); _rv.append('%d'%_ang[-1])
 o.append('<g><animateTransform attributeName="transform" type="rotate" calcMode="discrete" dur="%ss" repeatCount="indefinite" begin="%.1fs" keyTimes="%s" values="%s"/>'
-         %(2*LOOP,LEAD,';'.join('%.5f'%(tt/(2*LOOP)) for tt,_ in TRACK),';'.join('%d'%angle_at(ff) for _,ff in TRACK)))
+         %(LOOP,LEAD,';'.join('%.5f'%v for v in _rk),';'.join(_rv)))
 o.append('<g transform="scale(1.45)">')
 MOUTH_OPEN='M0,0 L3.63,-4.65 A5.9,5.9 0 1 0 3.63,4.65 Z'
 MOUTH_SHUT='M0,0 L5.9,-0.05 A5.9,5.9 0 1 0 5.9,0.05 Z'
@@ -313,6 +285,7 @@ for gi,(colour,off0,g,side0) in enumerate(GS):
         if white[i]!=white[i-1]:
             wk.append(KTS2[i]); wv.append('#f4f7ff' if white[i] else '#%s'%colour)
     if wk[-1]<0.9999: wk.append(1.0); wv.append(wv[-1])
+    o.append('<g transform="scale(1.52)">')
     o.append(f'<path d="{GHOST}" fill="#{colour}">'
              f'<animate attributeName="fill" dur="{2*LOOP}s" repeatCount="indefinite" begin="{LEAD}s" calcMode="discrete" keyTimes="{";".join("%.5f"%v for v in wk)}" values="{";".join(wv)}"/></path>')
     o.append('<circle cx="2.1" cy="-1.6" r="1.9" fill="#fff"/><circle cx="2.7" cy="-1.6" r="0.95" fill="#0b0f14"/>')
@@ -324,10 +297,13 @@ for gi,(colour,off0,g,side0) in enumerate(GS):
     if ak[-1]<0.9999: ak.append(1.0); av.append(av[-1])
     if len(av)>1:
         o.append(f'<animate attributeName="opacity" dur="{2*LOOP}s" repeatCount="indefinite" begin="{LEAD}s" keyTimes="{";".join("%.5f"%v for v in ak)}" values="{";".join(av)}"/>')
-    o.append('</g>')
+    o.append('</g></g>')
 
 # ---- his own death: only on an unpowered contact, never while powered -------
-_fade=sorted(set(round(e%LOOP,2) for e in _events if e<LOOP))
+_thin=[]; _lastd=-1e9
+for _d in sorted(set(round(x,2) for x in pac_deaths)):
+    if _d-_lastd>=16.0: _thin.append(_d); _lastd=_d
+_fade=_thin
 if _fade:
     dk=[0.0]; dv=['1']
     for t in _fade:
