@@ -232,7 +232,9 @@ for gi,(colour,off0,g,side) in enumerate(GS):
                     break
         if pw and tt>=charge_at and off>0.05: off=0.05
         rate=(1.0+g) if side=='head' else (g-1.0)
-        off-=rate*STEP/LOOP if side=='head' else -rate*STEP/LOOP
+        # the ghost's own speed along the route must be g x his, and the timeline now
+        # spans two laps, so the offset has to give back the timeline's own advance too
+        off-=((2.0*g+1.0)/(2.0*LOOP))*STEP
         if off<=0.0:
             if pw:
                 contacts.append((round(tt,2),colour,'ghost dies',True,side)); dead_until=tt+0.45
