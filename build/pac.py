@@ -215,7 +215,7 @@ GS=[('ff4d4d', 0.120,0.78,'head'),
     ('4dd0e1', 0.520,0.86,'head'),
     ('ffb74d', 0.700,0.74,'head')]
 GHOST_SPEED={c:g for c,_,g,_ in GS}
-rnd=random.Random(SEED+11); contacts=[]; pac_deaths=[]
+rnd=random.Random(SEED+11); contacts=[]; pac_deaths=[]; lap_deaths={}
 ghost_prog=[]; ghost_white=[]; ghost_alpha=[]; ghost_hide=[]
 for gi,(colour,off0,g,side) in enumerate(GS):
     off=off0; prog=[]; white=[]; alpha=[]; hide=[]; dead_until=-1.0; charged_until=-1.0
@@ -238,11 +238,14 @@ for gi,(colour,off0,g,side) in enumerate(GS):
         if off<=0.0:
             if pw:
                 contacts.append((round(tt,2),colour,'ghost dies',True,side)); dead_until=tt+0.45
+            elif lap_deaths.get(int(tt//LOOP),0) < 4:
+                contacts.append((round(tt,2),colour,'Pac-Man dies',False,side)); pac_deaths.append(round(tt%LOOP,2))
+                lap_deaths[int(tt//LOOP)]=lap_deaths.get(int(tt//LOOP),0)+1
             else:
-                contacts.append((round(tt,2),colour,'Pac-Man dies',False,side)); pac_deaths.append(round(tt,2))
+                contacts.append((round(tt,2),colour,'passes him',False,side))
             # comes back from a different side and a different distance each time
             side='head'
-            off=rnd.uniform(0.35,1.30) if side=='head' else -rnd.uniform(0.45,1.30)
+            off=rnd.uniform(0.10,0.24)   # capped: never more than ~1200 units ahead, so it is always closing
         h=1.0 if (dead_until>0 and tt<dead_until) else 0.0
         prog.append((t+off)%1.0); white.append(pw); hide.append(h); alpha.append(1.0)
     print('ghost %s starts %s at %.2f of his pace'%(colour,side,g))
@@ -321,6 +324,23 @@ if CLEAN:
     svg=re.sub(r'<g stroke="%s"[^>]*>.*?</g>\n?'%WALL,'',svg,flags=re.S)
 os.makedirs(os.path.dirname(OUT) or '.',exist_ok=True)
 open(OUT,'w').write(svg)
+print('DISTANCE TO HIM, every 0.5 s across the first lap (board units; 20 = contact)')
+for gi,(colour,off0,g,side0) in enumerate(GS):
+    row=[]
+    for k in range(0, int(LOOP*2), 1):
+        pass
+    # recompute from the recorded track: prog is the ghost's route fraction per step
+    prog=ghost_prog[gi]
+    step=2.0/ (len(prog)-1) * LOOP      # seconds per sample
+    out=[]
+    t=0.0; idx=0
+    while t<LOOP and idx<len(prog):
+        idx=int(t/ (2*LOOP) * (len(prog)-1))
+        gf=prog[idx]; hf=(t/LOOP)%1.0
+        d=abs(gf-hf); d=min(d,1-d)*LEN
+        out.append((t,round(d)))
+        t+=0.5
+    print('  %s: %s'%(colour,' '.join('%d'%d for _,d in out)))
 print('CONTACT TABLE (loop time; doc time = loop - 14 s)')
 for tt,col,what,pw,off in contacts:
     g=GHOST_SPEED[col]
