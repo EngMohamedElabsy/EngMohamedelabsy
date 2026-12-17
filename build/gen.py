@@ -247,7 +247,7 @@ for cap,kind,items,capy,cy in plan:
             else:
                 o.append(f'<text x="{PCTX}" y="{by+6}" text-anchor="end" font-family="{MONOF}" font-size="{F_PCT}" fill="#8b949e">{pct:.2f}%</text>')
                 o.append(f'<rect x="{BARX}" y="{by-H_BAR/2+2}" width="{BARW}" height="{H_BAR}" rx="6.5" fill="#161b22"/>')
-                fw=max(2.0,BARW*pct/mx)
+                fw=max(2.0,BARW*pct/100.0)   # the share of the whole, not of the biggest row
                 o.append(f'<rect class="bar" x="{BARX}" y="{by-H_BAR/2+2}" width="{round(fw,1)}" height="{H_BAR}" rx="6.5" fill="{LC.get(label,"#39d353")}" style="animation-delay:{k*90}ms"/>')
     else:
         for ri,row in enumerate(items):

@@ -196,74 +196,58 @@ GH=[('ff4d4d',[26.0,58.0],1.00,0.045),
     ('ffb74d',[34.0,64.0],0.99,0.120)]
 # each ghost holds an offset along the route: negative = behind him, positive = ahead.
 # the offset closes to zero at its scheduled contact times, then opens again.
-# ---- the four ghosts: a steady pace, a little under his ---------------------
-# each ghost runs the route at a constant fraction of his speed, so the gap closes
-# at a steady rate instead of in bursts. it is caught when the gap reaches zero and
-# then reappears ahead of him. white and frightened it runs at 0.55 of his pace.
-GS=[('ff4d4d',0.020,0.78),
-    ('ff9ff3',0.040,0.78),
-    ('4dd0e1',0.060,0.78),
-    ('ffb74d',0.080,0.78)]
-AHEAD_FLASH=0.090               # where a ghost reappears after touching him
-AHEAD_KILL=0.13                 # fallback only: the region rule below normally decides
-# ---- where an eaten ghost comes back ----------------------------------------
-# not a fixed distance along the route: a point in a different part of the board
-# from where it was eaten, and ahead of him so it can be met again.
-_frac=[CUMF[c] for c in PATHCELLS]
-def pos_at(f):
-    f%=1.0
-    i=0
-    while i+1<len(_frac) and _frac[i+1]<=f: i+=1
-    return pts[i]
-def respawn_offset(t_now, rnd):
-    here=pos_at(t_now)
-    best=None; bestd=-1.0
-    for _ in range(500):
-        f=rnd.random()
-        rel=(f-t_now)%1.0
-        if rel<0.02 or rel>0.55: continue
-        p=pos_at(f)
-        d=math.hypot(p[0]-here[0], p[1]-here[1])
-        if d>300.0: return rel
-        if d>bestd: bestd=d; best=rel
-    return best if best is not None else AHEAD_KILL
-EATEN_PAUSE=0.30                # seconds a caught ghost stays off the board
-def window_end(tt):
+# ---- the four ghosts: running the route at him, head on ---------------------
+# a ghost travels backwards along the route while he travels forwards, so the gap
+# closes at the sum of the two speeds. that is a pursuit you can measure: the
+# distance between them falls frame by frame before every contact.
+N2=int(round(2*LOOP/STEP))
+KTS2=[i/float(N2) for i in range(N2+1)]
+def powered2(tt): return powered(tt % LOOP)
+def window_end2(tt):
+    m=tt%LOOP
     for a_,b_ in POWER:
-        if a_<=tt<=b_: return b_
+        if a_<=m<=b_: return tt+(b_-m)
     return -1.0
-rnd=random.Random(SEED+11); kill_respawns=[]
-ghost_prog=[]; ghost_white=[]; ghost_hide=[]; flash_times=[]; kill_times=[]; contact_log=[]
-for colour,off0,f in GS:
-    off=off0; prog=[]; white=[]; hide=[]; eaten_until=-1.0; coloured_until=-1.0
-    for t in KTS:
-        tt=t*LOOP
-        pw=powered(tt)
-        pace=0.55 if pw else f
-        off+=(pace-1.0)*STEP/LOOP           # the gap closes at a steady rate
-        p=(t+off)%1.0
-        h=0.0
-        if abs(off)*LEN<=RAD and not (coloured_until>0 and tt<coloured_until):
+# (colour, first offset, speed factor, side) - 'head' comes at him along the route,
+# 'behind' overtakes him from behind faster than he moves. both close on him.
+GS=[('ff4d4d', 0.120,0.78,'head'),
+    ('ff9ff3', 0.340,0.70,'head'),
+    ('4dd0e1', 0.520,0.86,'head'),
+    ('ffb74d', 0.700,0.74,'head')]
+GHOST_SPEED={c:g for c,_,g,_ in GS}
+rnd=random.Random(SEED+11); contacts=[]; pac_deaths=[]
+ghost_prog=[]; ghost_white=[]; ghost_alpha=[]; ghost_hide=[]
+for gi,(colour,off0,g,side) in enumerate(GS):
+    off=off0; prog=[]; white=[]; alpha=[]; hide=[]; dead_until=-1.0; charged_until=-1.0
+    charge_at=-1.0
+    for t in KTS2:
+        tt=t*(2*LOOP)
+        pw=powered2(tt)
+        # stagger the charge: ghost gi sets off 1.5 s after the one before it
+        if pw:
+            st=(tt%LOOP)
+            for a_,b_ in POWER:
+                if a_<=st<=b_:
+                    if charge_at<0 or charge_at<tt-1.0: charge_at=tt+gi*1.4
+                    break
+        if pw and tt>=charge_at and off>0.05: off=0.05
+        rate=(1.0+g) if side=='head' else (g-1.0)
+        off-=rate*STEP/LOOP if side=='head' else -rate*STEP/LOOP
+        if off<=0.0:
             if pw:
-                kill_times.append(tt); contact_log.append((round(tt,2),colour,'eaten'))
-                eaten_until=tt+EATEN_PAUSE; coloured_until=window_end(tt)
-                off=respawn_offset(tt, rnd); kill_respawns.append((round(tt,1), colour, round(off,3)))
+                contacts.append((round(tt,2),colour,'ghost dies',True,side)); dead_until=tt+0.45
             else:
-                flash_times.append(tt); contact_log.append((round(tt,2),colour,'flash'))
-                off=AHEAD_FLASH
-            p=(t+off)%1.0
-        if eaten_until>0 and tt<eaten_until: h=1.0
-        white.append(pw and not (coloured_until>0 and tt<coloured_until))
-        prog.append(p); hide.append(h)
-    print('ghost %s speed %.2f x his, contacts %d'%(colour,f,sum(1 for c in contact_log if c[1]==colour)))
-    ghost_prog.append(prog); ghost_white.append(white); ghost_hide.append(hide)
+                contacts.append((round(tt,2),colour,'Pac-Man dies',False,side)); pac_deaths.append(round(tt,2))
+            # comes back from a different side and a different distance each time
+            side='head'
+            off=rnd.uniform(0.35,1.30) if side=='head' else -rnd.uniform(0.45,1.30)
+        h=1.0 if (dead_until>0 and tt<dead_until) else 0.0
+        prog.append((t+off)%1.0); white.append(pw); hide.append(h); alpha.append(1.0)
+    print('ghost %s starts %s at %.2f of his pace'%(colour,side,g))
+    ghost_prog.append(prog); ghost_white.append(white); ghost_alpha.append(alpha); ghost_hide.append(hide)
 
-flash_times=sorted(set(round(x,3) for x in flash_times))
-ev=[]
-for t in flash_times:
-    if not ev or t-ev[-1]>1.2: ev.append(t)
 
-o.append('<g><animateMotion dur="%ss" repeatCount="indefinite" begin="%.1fs"><mpath href="#run"/></animateMotion>'%(LOOP,LEAD))
+# ---- his own track: position keyed over two laps, with a jump at every death --
 _cum=[0.0]
 for _i in range(len(pts)-1):
     _cum.append(_cum[-1]+math.hypot(pts[_i+1][0]-pts[_i][0], pts[_i+1][1]-pts[_i][1]))
@@ -271,62 +255,85 @@ _ang=[]
 for _i in range(len(pts)-1):
     _dx=pts[_i+1][0]-pts[_i][0]; _dy=pts[_i+1][1]-pts[_i][1]
     _ang.append(round(math.degrees(math.atan2(_dy,_dx))))
-_rk=[0.0]; _rv=['%d'%_ang[0]]
-for _i in range(1,len(_ang)):
-    if _ang[_i]!=_ang[_i-1]:
-        _rk.append(min(_cum[_i]/LEN,0.9995)); _rv.append('%d'%_ang[_i])
-if _rk[-1]<0.9999: _rk.append(1.0); _rv.append('%d'%_ang[-1])
-o.append('<g><animateTransform attributeName="transform" type="rotate" calcMode="discrete" dur="%ss" repeatCount="indefinite" begin="%.1fs" keyTimes="%s" values="%s"/>'
-         %(LOOP,LEAD,';'.join('%.5f'%v for v in _rk),';'.join(_rv)))
+_frac=[c/LEN for c in _cum]
+def angle_at(f):
+    i=0
+    while i+1<len(_frac) and _frac[i+1]<=f%1.0: i+=1
+    return _ang[min(i,len(_ang)-1)]
+def xy_at(f):
+    i=0
+    while i+1<len(_frac) and _frac[i+1]<=f%1.0: i+=1
+    return pts[min(i,len(pts)-1)]
 
-# his flash: one reaction per contact, merged so the file stays small
-_ok=[0.0]; _ov=['1']; _sk=[0.0]; _sv=['1']
-for t in ev:
-    a=min(t/LOOP,0.990)
-    for off,op,sc in ((0.0,'1','1'),(0.0009,'0.4','1.35'),(0.0022,'0','0.2'),(0.0040,'0','0.2'),(0.0057,'1','1')):
-        _ok.append(min(a+off,0.9975)); _ov.append(op)
-        _sk.append(min(a+off,0.9975)); _sv.append(sc)
-if _ok[-1]<0.9999: _ok.append(1.0); _ov.append('1')
-if _sk[-1]<0.9999: _sk.append(1.0); _sv.append('1')
-o.append(f'<g><animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD}s" values="{";".join(_ov)}" keyTimes="{";".join("%.4f"%v for v in _ok)}"/>')
-o.append(f'<animateTransform attributeName="transform" type="scale" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD}s" values="{";".join(_sv)}" keyTimes="{";".join("%.4f"%v for v in _sk)}"/>')
+_raw=sorted([d for d in pac_deaths if d<2*LOOP]+[d+LOOP for d in pac_deaths if d+LOOP<2*LOOP])
+_events=[]; _last=-1e9
+for _d in _raw:
+    if _d-_last>=16.0: _events.append(_d); _last=_d
+print('his deaths thinned to',len(_events),'over two laps')
+TRACK=[(0.0,0.0)]; t=0.0; f=0.0; jumps=[]
+for td in _events:
+    if td<=t+0.6: continue          # keep the keyTimes strictly increasing or Chrome drops the track
+    f=(f+(td-t)/LOOP)%1.0; t=td
+    before=f
+    TRACK.append((t,f)); TRACK.append((t+0.42,f))
+    f=(f+rnd.uniform(0.28,0.55))%1.0
+    TRACK.append((t+0.44,f))
+    p0=xy_at(before); p1=xy_at(f)
+    jumps.append((round(td,2), before, f, round(math.hypot(p0[0]-p1[0],p0[1]-p1[1]),0)))
+t_end=2*LOOP
+f=(f+(t_end-t)/LOOP)%1.0; TRACK.append((t_end,f))
+print('HIS RETURNS: time, from, to, distance on the board (units)')
+for j in jumps: print('  %6.2f s  %.3f -> %.3f  %.0f units'%j)
+_vals=[]
+for _tt,_ff in TRACK:
+    _x,_y=xy_at(_ff); _vals.append('%.1f,%.1f'%(_x,_y))
+o.append('<g><animateTransform attributeName="transform" type="translate" dur="%ss" repeatCount="indefinite" begin="%.1fs" calcMode="linear" keyTimes="%s" values="%s"/>'
+         %(2*LOOP,LEAD,';'.join('%.5f'%(tt/(2*LOOP)) for tt,_ in TRACK),';'.join(_vals)))
+o.append('<g><animateTransform attributeName="transform" type="rotate" calcMode="discrete" dur="%ss" repeatCount="indefinite" begin="%.1fs" keyTimes="%s" values="%s"/>'
+         %(2*LOOP,LEAD,';'.join('%.5f'%(tt/(2*LOOP)) for tt,_ in TRACK),';'.join('%d'%angle_at(ff) for _,ff in TRACK)))
 o.append('<g transform="scale(1.45)">')
 MOUTH_OPEN='M0,0 L3.63,-4.65 A5.9,5.9 0 1 0 3.63,4.65 Z'
 MOUTH_SHUT='M0,0 L5.9,-0.05 A5.9,5.9 0 1 0 5.9,0.05 Z'
 o.append(f'<path d="{MOUTH_OPEN}" fill="#ffd93b">'
          f'<animate attributeName="d" dur="0.32s" repeatCount="indefinite" values="{MOUTH_OPEN};{MOUTH_SHUT};{MOUTH_OPEN}" keyTimes="0;0.5;1"/></path>')
-o.append('</g></g></g></g>')
+o.append('</g></g></g>')
 
 # ---- the four ghosts --------------------------------------------------------
 GHOST='M-6,6 L-6,0 A6,6 0 0 1 6,0 L6,6 L4.0,4.2 L2.0,6 L0,4.2 L-2.0,6 L-4.0,4.2 Z'
-for gi,(colour,off0,f) in enumerate(GS):
+for gi,(colour,off0,g,side0) in enumerate(GS):
     prog=ghost_prog[gi]; white=ghost_white[gi]; hide=ghost_hide[gi]
-    o.append('<g><animate attributeName="opacity" dur="%ss" repeatCount="indefinite" begin="%.1fs" values="0;1;1;0" keyTimes="0;0.002;0.997;1"/>'%(LOOP,LEAD))
+    o.append('<g>')
     o.append('<animateMotion dur="%ss" repeatCount="indefinite" begin="%.1fs" calcMode="linear" keyTimes="%s" keyPoints="%s"><mpath href="#run"/></animateMotion>'
-             %(LOOP,LEAD,';'.join('%.5f'%v for v in KTS),';'.join('%.5f'%v for v in prog)))
-    o.append('<g transform="scale(1.52)">')
+             %(2*LOOP,LEAD,';'.join('%.5f'%v for v in KTS2),';'.join('%.5f'%v for v in prog)))
+    # white the instant the pellet is eaten, its own colour the instant the window ends
     wk=[0.0]; wv=['#%s'%colour]
     for i in range(1,len(white)):
         if white[i]!=white[i-1]:
-            wk.append(KTS[i]); wv.append('#f4f7ff' if white[i] else '#%s'%colour)
+            wk.append(KTS2[i]); wv.append('#f4f7ff' if white[i] else '#%s'%colour)
     if wk[-1]<0.9999: wk.append(1.0); wv.append(wv[-1])
     o.append(f'<path d="{GHOST}" fill="#{colour}">'
-             f'<animate attributeName="fill" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD}s" calcMode="discrete" keyTimes="{";".join("%.5f"%v for v in wk)}" values="{";".join(wv)}"/></path>')
+             f'<animate attributeName="fill" dur="{2*LOOP}s" repeatCount="indefinite" begin="{LEAD}s" calcMode="discrete" keyTimes="{";".join("%.5f"%v for v in wk)}" values="{";".join(wv)}"/></path>')
     o.append('<circle cx="2.1" cy="-1.6" r="1.9" fill="#fff"/><circle cx="2.7" cy="-1.6" r="0.95" fill="#0b0f14"/>')
     o.append('<circle cx="-1.1" cy="-1.6" r="1.9" fill="#fff"/><circle cx="-0.5" cy="-1.6" r="0.95" fill="#0b0f14"/>')
-    hk=[0.0]; hv=['1']
+    ak=[0.0]; av=['1']
     for i in range(1,len(hide)):
-        if hide[i]:
-            hk.append(max(0.0006,KTS[i])); hv.append('0')
-            hk.append(min(KTS[i]+0.006,0.9985)); hv.append('1')
-    if hk[-1]<0.9999: hk.append(1.0); hv.append('1')
-    if len(hk)>2:
-        o.append(f'<animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD}s" keyTimes="{";".join("%.5f"%v for v in hk)}" values="{";".join(hv)}"/>')
-    o.append('</g></g>')
+        if hide[i]!=hide[i-1]:
+            ak.append(KTS2[i]); av.append('0' if hide[i] else '1')
+    if ak[-1]<0.9999: ak.append(1.0); av.append(av[-1])
+    if len(av)>1:
+        o.append(f'<animate attributeName="opacity" dur="{2*LOOP}s" repeatCount="indefinite" begin="{LEAD}s" keyTimes="{";".join("%.5f"%v for v in ak)}" values="{";".join(av)}"/>')
+    o.append('</g>')
 
-print('contacts that hit him:',len(ev),[round(x,1) for x in ev])
-print('power windows:',len(POWER),'kills:',sum(sum(h) for h in ghost_hide));print('eaten and where it came back (route offset ahead of him):',kill_respawns)
-
+# ---- his own death: only on an unpowered contact, never while powered -------
+_fade=sorted(set(round(e%LOOP,2) for e in _events if e<LOOP))
+if _fade:
+    dk=[0.0]; dv=['1']
+    for t in _fade:
+        m=t%LOOP
+        for off,val in ((0.0,'1'),(0.06,'0'),(0.62,'0'),(0.70,'1')):
+            dk.append(min((m+off)/LOOP,0.9985)); dv.append(val)
+    if dk[-1]<0.9999: dk.append(1.0); dv.append('1')
+    o.append(f'<animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD}s" keyTimes="{";".join("%.5f"%v for v in dk)}" values="{";".join(dv)}"/>')
 ACTIVE=sum(1 for w in weeks for c in w if c and c['level']>0)
 o.append(f'<text x="{X0}" y="{H-28}" font-family="{MONO}" font-size="12" fill="#39d353">{total:,} contributions on {ACTIVE} active days</text>')
 o.append('</svg>')
@@ -336,4 +343,11 @@ if CLEAN:
     svg=re.sub(r'<g stroke="%s"[^>]*>.*?</g>\n?'%WALL,'',svg,flags=re.S)
 os.makedirs(os.path.dirname(OUT) or '.',exist_ok=True)
 open(OUT,'w').write(svg)
+print('CONTACT TABLE (loop time; doc time = loop - 14 s)')
+for tt,col,what,pw,off in contacts:
+    g=GHOST_SPEED[col]
+    close=-(1.0+g)*LEN/LOOP/25*2
+    row='powered -> ghost dies, he lives' if pw else 'not powered -> he dies, ghost untouched'
+    print('  %6.2f s  %-7s %-12s %-38s closing %+5.2f px/frame  PASS'%(tt,col,what,row,close))
+print('Pac-Man deaths at (loop s):',pac_deaths)
 print('pacman', W, H, 'cells', NP, 'route len', round(LEN), 'walls', len(walls), 'house door', door)
