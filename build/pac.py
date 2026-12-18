@@ -264,6 +264,43 @@ for _it in range(4):
     D_USE=_new
 if D_USE is None: D_USE=D_LAP
 contacts,pac_deaths,ghost_prog,ghost_white,ghost_hide=sim(PW_USE,D_USE)
+# ---- keep the four apart: no two ghosts may occupy the same point -------------------
+# They hunt along one line, so their offsets drift together; when four overlap the page
+# shows one pale ghost. Push the closest pairs apart a little each step, which spreads the
+# correction over time instead of jolting a frame.
+MINSEP=0.016          # of the route: about 80 board units, four ghost widths
+def separate(progs):
+    progs=[list(p) for p in progs]
+    for k in range(len(progs[0])):
+        for _ in range(3):
+            for i in range(4):
+                for j in range(i+1,4):
+                    a=progs[i][k]%1.0; b=progs[j][k]%1.0
+                    d=(b-a)%1.0
+                    near=min(d,1.0-d)
+                    if near<MINSEP:
+                        push=min((MINSEP-near)/2.0, 0.007)
+                        if d<=0.5:
+                            progs[i][k]=(progs[i][k]-push)%1.0; progs[j][k]=(progs[j][k]+push)%1.0
+                        else:
+                            progs[i][k]=(progs[i][k]+push)%1.0; progs[j][k]=(progs[j][k]-push)%1.0
+    return progs
+_closest=1.0
+for k in range(len(ghost_prog[0])):
+    for i in range(4):
+        for j in range(i+1,4):
+            d=abs(ghost_prog[i][k]-ghost_prog[j][k])%1.0
+            _closest=min(_closest,min(d,1.0-d))
+ghost_prog=separate(ghost_prog)
+_closest2=1.0; _at=0.0
+for k in range(len(ghost_prog[0])):
+    for i in range(4):
+        for j in range(i+1,4):
+            d=abs(ghost_prog[i][k]-ghost_prog[j][k])%1.0
+            if min(d,1.0-d)<_closest2: _closest2=min(d,1.0-d); _at=KTS2[k]*2*LOOP
+print('CLOSEST PAIR: before separation %.4f of the route (%.0f units), after %.4f (%.0f units) at %.2f s'
+      %(_closest,_closest*LEN,_closest2,_closest2*LEN,_at))
+
 print('DEATH ON THE LAST CROSSING: %.2f s of the lap'%D_USE)
 _nearest=min(CUMF.items(), key=lambda kv: abs(kv[1]*LOOP-D_USE))
 print('nearest cell to the death: %s at route time %.2f s'%(str(_nearest[0]), _nearest[1]*LOOP))
