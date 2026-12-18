@@ -138,13 +138,13 @@ LANGS.append(('java','Java','19 files'))
 LC={'JavaScript':'#f1e05a','HTML':'#e34c26','CSS':'#9865cc','Jupyter':'#DA5B0B',
     'Python':'#3c81bb','T-SQL':'#e38c00','Java':'#b07219'}
 # ---- the stack, grouped, every entry traceable to one of his repos ----------
-TOOLS=[('git','Git'),('githubactions','GitHub Actions'),('docker','Docker'),('neutral','Playwright'),
-       ('streamlit','Streamlit'),('customtkinter','customtkinter'),('neutral','Pygame'),('Pillow','Pillow'),('neutral','python-chess')]
-ML=[('scikitlearn','scikit-learn'),('XGBoost','XGBoost'),('neutral','SMOTE'),('pandas','pandas'),('numpy','NumPy'),
-    ('neutral','Matplotlib'),('neutral','Seaborn'),('neutral','joblib')]
+TOOLS=[('git','Git'),('githubactions','GitHub Actions'),('docker','Docker'),('playwright','Playwright'),
+       ('streamlit','Streamlit'),('customtkinter','customtkinter'),('init:G','Pygame'),('Pillow','Pillow'),('init:P','python-chess')]
+ML=[('scikitlearn','scikit-learn'),('XGBoost','XGBoost'),('init:S','SMOTE'),('pandas','pandas'),('numpy','NumPy'),
+    ('init:M','Matplotlib'),('init:N','Seaborn'),('init:J','joblib')]
 FRONT=[('html5','HTML'),('css','CSS'),('javascript','JavaScript')]
-BACK=[('nodedotjs','Node.js'),('express','Express'),('mysql','MySQL'),('mongodb','MongoDB'),('neutral','REST API'),
-      ('neutral','Java Swing'),('neutral','JDBC'),('neutral','SQL Server')]
+BACK=[('nodedotjs','Node.js'),('express','Express'),('mysql','MySQL'),('mongodb','MongoDB'),('init:A','REST API'),
+      ('java','Java Swing'),('init:D','JDBC'),('microsoftsqlserver','SQL Server')]
 # every item carries its own real mark: a brand icon from simple-icons, or the project's own logo file
 # (file, width at 16px tall) - every one of these sits beside its name in the chip
 MARKS={'XGBoost':('build/marks/mark-xgb-sq.png',16),
@@ -156,7 +156,8 @@ def markuri(label):
     b=base64.b64encode(open(path,'rb').read()).decode()
     return 'data:image/png;base64,'+b, w
 MONOF="ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace"
-W3=820
+W3=620
+SHORT={'Pull requests':'PULL REQS','Repositories':'REPOS'}
 _st=_json.load(open('build/stats.json'))
 stats=[('Commits','{:,}'.format(_st['commits'])),('Pull requests','{:,}'.format(_st['prs'])),
        ('Issues','{:,}'.format(_st['issues'])),('Repositories','{}'.format(_st['repos']))]
@@ -166,8 +167,8 @@ SEC=[('LANGUAGES','bars',LANGS),
      ('BACK END','chips',BACK),
      ('TOOLS AND DEVOPS','chips',TOOLS)]
 CH_H,CH_GAP=38,10
-ADV=9.03
-MS=24            # mark size in a chip
+ADV=12.6
+MS=30            # mark size in a chip
 PAD=13
 def chipw(label):
     if label in MARKS: iw=round(MARKS[label][1]*MS/16.0,2); return PAD+iw+8+len(label)*ADV+PAD
@@ -186,9 +187,11 @@ def icon(slug,label,cx,cy,size=MS):
         uri,w0=markuri(label)
         w=round(w0*size/16.0,2)
         out.append(f'<image x="{round(cx,2)}" y="{round(cy,2)}" width="{w}" height="{size}" href="{uri}"/>')
-    elif slug=='neutral':
-        out.append(f'<rect x="{round(cx,2)}" y="{round(cy,2)}" width="{size}" height="{size}" rx="{round(size*0.28,2)}" fill="#1b2530" stroke="#2b3a4a" stroke-width="1"/>')
-        out.append(f'<circle cx="{round(cx+size/2,2)}" cy="{round(cy+size/2,2)}" r="{round(size*0.16,2)}" fill="#8b949e"/>')
+    elif slug and slug.startswith('init:'):
+        t=slug[5:]
+        out.append(f'<rect x="{round(cx,2)}" y="{round(cy,2)}" width="{size}" height="{size}" rx="{round(size*0.24,2)}" fill="#1b2530" stroke="#2b3a4a" stroke-width="1"/>')
+        fs=round(size*(0.72 if len(t)<=1 else 0.50),2)
+        out.append(f'<text x="{round(cx+size/2,2)}" y="{round(cy+size/2+fs*0.36,2)}" text-anchor="middle" font-family="{MONOF}" font-size="{fs}" fill="#c9d1d9">{t}</text>')
     elif slug:
         paths,vb=load_icon(slug)
         k=size/vb
@@ -196,10 +199,10 @@ def icon(slug,label,cx,cy,size=MS):
         for d,fl in paths: out.append(f'<path d="{d}" fill="{bright(fl)}"/>')
         out.append('</g>')
     return out
-BARP=38.0          # row pitch in the languages block
+BARP=62.0          # row pitch in the languages block
 IBAR=30            # mark size there
-F_LAB=16.0; F_PCT=15.0; H_BAR=13
-PCTX=560.0; BARX=572.0; BARW=222.0
+F_LAB=21.0; F_PCT=21.0; H_BAR=14
+PCTX=594.0; BARX=26.0; BARW=568.0
 y=104.0; plan=[]
 for cap,kind,items in SEC:
     y+=46
@@ -210,7 +213,7 @@ for cap,kind,items in SEC:
         flat=[(it,chipw(it[1])) for it in items]
         rows=[]; cur=[]; x=26.0
         for it,w in flat:
-            if x+w>794 and cur:
+            if x+w>W3-26 and cur:
                 rows.append(cur); cur=[]; x=26.0
             cur.append((it,w)); x+=w+CH_GAP
         if cur: rows.append(cur)
@@ -233,13 +236,13 @@ o.append('<style>'
          '</style>')
 o.append(f'<rect width="{W3}" height="{H3}" rx="10" fill="#0b0f14"/>')
 for i,(lab,val) in enumerate(stats):
-    x=26+i*198
-    o.append(f'<text x="{x}" y="60" font-family="{MONOF}" font-size="34" fill="#e6edf3">{val}</text>')
-    o.append(f'<text x="{x}" y="84" font-family="{MONOF}" font-size="13" letter-spacing="1.5" fill="#8b949e">{lab.upper()}</text>')
+    x=26+i*142
+    o.append(f'<text x="{x}" y="60" font-family="{MONOF}" font-size="30" fill="#e6edf3">{val}</text>')
+    o.append(f'<text x="{x}" y="84" font-family="{MONOF}" font-size="19" letter-spacing="1.0" fill="#8b949e">{SHORT.get(lab,lab).upper()}</text>')
 o.append(f'<rect x="26" y="100" width="{W3-52}" height="1" fill="#1c242e"/>')
 mx=max(p for _,_,p in LANGS if not isinstance(p,str))
 for cap,kind,items,capy,cy in plan:
-    o.append(f'<text x="26" y="{capy}" font-family="{MONOF}" font-size="12" letter-spacing="1.6" fill="#5a626c">{cap}</text>')
+    o.append(f'<text x="26" y="{capy}" font-family="{MONOF}" font-size="19" letter-spacing="1.2" fill="#7c8590">{cap}</text>')
     if kind=='bars':
         # the whole split at a glance, in the same colours as the rows below
         sx=26.0; SW=W3-52.0
@@ -253,14 +256,14 @@ for cap,kind,items,capy,cy in plan:
         for k,(slug,label,pct) in enumerate(items):
             by=cy+k*BARP+26
             o+=icon(slug,label,26,by-IBAR/2+2,IBAR)
-            o.append(f'<text x="66" y="{by+6}" font-family="{MONOF}" font-size="{F_LAB}" fill="#c9d1d9">{label}</text>')
+            o.append(f'<text x="70" y="{by+6}" font-family="{MONOF}" font-size="{F_LAB}" fill="#c9d1d9">{label}</text>')
             if isinstance(pct,str):
-                o.append(f'<text x="{PCTX}" y="{by+6}" text-anchor="end" font-family="{MONOF}" font-size="{F_PCT}" fill="#8b949e">{pct}</text>')
+                o.append(f'<text x="{W3-26}" y="{by+6}" text-anchor="end" font-family="{MONOF}" font-size="{F_PCT}" fill="#8b949e">{pct}</text>')
             else:
-                o.append(f'<text x="{PCTX}" y="{by+6}" text-anchor="end" font-family="{MONOF}" font-size="{F_PCT}" fill="#8b949e">{pct:.2f}%</text>')
-                o.append(f'<rect x="{BARX}" y="{by-H_BAR/2+2}" width="{BARW}" height="{H_BAR}" rx="6.5" fill="#161b22"/>')
-                fw=max(2.0,BARW*pct/100.0)   # the share of the whole, not of the biggest row
-                o.append(f'<rect class="bar" x="{BARX}" y="{by-H_BAR/2+2}" width="{round(fw,1)}" height="{H_BAR}" rx="6.5" fill="{LC.get(label,"#39d353")}" style="animation-delay:{k*90}ms"/>')
+                o.append(f'<text x="{W3-26}" y="{by+6}" text-anchor="end" font-family="{MONOF}" font-size="{F_PCT}" fill="#8b949e">{pct:.2f}%</text>')
+                o.append(f'<rect x="26" y="{by+16}" width="{W3-52}" height="{H_BAR}" rx="{H_BAR/2}" fill="#161b22"/>')
+                fw=max(2.0,(W3-52)*pct/100.0)
+                o.append(f'<rect class="bar" x="26" y="{by+16}" width="{round(fw,1)}" height="{H_BAR}" rx="{H_BAR/2}" fill="{LC.get(label,"#39d353")}" style="animation-delay:{k*90}ms"/>')
     else:
         for ri,row in enumerate(items):
             for (slug,label),cx,w in row:
@@ -271,7 +274,7 @@ for cap,kind,items,capy,cy in plan:
                     o+=icon(slug,label,cx+PAD,cyy+(CH_H-MS)/2,MS)
                     iw=round(MARKS[label][1]*MS/16.0,2) if label in MARKS else MS
                     tx=cx+PAD+iw+8
-                o.append(f'<text x="{round(tx,1)}" y="{round(cyy+CH_H/2+5,1)}" font-family="{MONOF}" font-size="15" fill="#c9d1d9">{label}</text>')
+                o.append(f'<text x="{round(tx,1)}" y="{round(cyy+CH_H/2+5,1)}" font-family="{MONOF}" font-size="21" fill="#c9d1d9">{label}</text>')
 o.append('</svg>')
 open('build/assets/numbers.svg','w').write('\n'.join(o))
 print('panel', W3, H3)
