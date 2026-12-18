@@ -283,25 +283,11 @@ _ang=[]
 for _i in range(len(pts)-1):
     _dx=pts[_i+1][0]-pts[_i][0]; _dy=pts[_i+1][1]-pts[_i][1]
     _ang.append(round(math.degrees(math.atan2(_dy,_dx))))
-o.append('<g><animateMotion dur="%ss" repeatCount="indefinite" begin="%.1fs"><mpath href="#run"/></animateMotion>'%(LOOP,LEAD))
 _rk=[0.0]; _rv=['%d'%_ang[0]]
 for _i in range(1,len(_ang)):
     if _ang[_i]!=_ang[_i-1]:
         _rk.append(min(_cum[_i]/LEN,0.9995)); _rv.append('%d'%_ang[_i])
 if _rk[-1]<0.9999: _rk.append(1.0); _rv.append('%d'%_ang[-1])
-o.append('<g><animateTransform attributeName="transform" type="rotate" calcMode="discrete" dur="%ss" repeatCount="indefinite" begin="%.1fs" keyTimes="%s" values="%s"/>'
-         %(LOOP,LEAD,';'.join('%.5f'%v for v in _rk),';'.join(_rv)))
-o.append('<g transform="scale(1.45)">')
-MOUTH_OPEN='M0,0 L3.63,-4.65 A5.9,5.9 0 1 0 3.63,4.65 Z'
-MOUTH_SHUT='M0,0 L5.9,-0.05 A5.9,5.9 0 1 0 5.9,0.05 Z'
-# The route is not closed - its last cell is 709 board units from its first - so the lap
-# boundary is a jump. He is hidden for the last 0.6 s of the lap, and for 0.5 s at each
-# death, so that jump reads as a level restart and a death reads as a death. The motion
-# lives once, above, so every window is at the same place at the same time; only the
-# opacity switch differs. Each window is its own small group because a discrete
-# 0;1;1;0 animation on one element stops being honoured once the page carries many of
-# them (measured: 4 copies fine, 6 copies wrong), while a plain 1;0 with the window
-# start as the begin is exact at every count.
 _deaths=sorted(set(round(x,2) for x in pac_deaths))
 _segs=[]; _prev=0.0
 for _d in _deaths:
@@ -309,14 +295,36 @@ for _d in _deaths:
     _prev=_d+0.5
 if _prev+0.3<LOOP: _segs.append((max(_prev,0.6),LOOP))
 _segs=[(a,min(b,LOOP-0.6)) for (a,b) in _segs if min(b,LOOP-0.6)>a+0.05]
-print('HIS WINDOWS (visible; boundary hidden %.1f-%.1f s)'%(LOOP-0.6,LOOP))
-for (_s,_e) in _segs: print('  %.2f-%.2f s'%(_s,_e))
-for (_s,_e) in _segs:
-    o.append(f'<g opacity="0"><animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD+_s:.2f}s" calcMode="discrete" keyTimes="0;{(_e-_s)/LOOP:.5f}" values="1;0"/>')
+
+MOUTH_OPEN='M0,0 L3.63,-4.65 A5.9,5.9 0 1 0 3.63,4.65 Z'
+MOUTH_SHUT='M0,0 L5.9,-0.05 A5.9,5.9 0 1 0 5.9,0.05 Z'
+# Every window is a copy of the same motion with its OWN fixed phase, chosen at build
+# time: at the switch the copy on screen is the one furthest from the place he died.
+# Deterministic, varied, and no random landing points.
+_phases=[0.0,0.5,0.25,0.75,0.125,0.375,0.625,0.875,0.0625,0.5625]
+print('HIS WINDOWS: start, death before it, phase chosen')
+for _segs_i,(_s,_e) in enumerate(_segs):
+    _death=max([d for d in _deaths if d<=_s], default=0.0)
+    _here=(_death%LOOP)/LOOP
+    _cands=[]
+    for ph in _phases:
+        pos=((_s+LEAD)/LOOP+ph)%1.0
+        gap=abs(pos-_here); gap=min(gap,1.0-gap)
+        if gap>=0.35: _cands.append((gap,ph,pos))
+    if not _cands:
+        _cands=[(0.0,0.0,0.0)]
+    best=_cands[len(_segs_i)%len(_cands)] if False else _cands[min(len(_cands)-1, 0)]
+    # rotate through the phases that land far enough away, so the landings vary
+    best=_cands[_segs_i % len(_cands)]
+    print('  %.2f-%.2f s  died at %.2f  phase %.4f  lands %.2f of the route'%(_s,_e,_death,best[1],best[2]))
+    o.append('<g opacity="0">')
+    o.append(f'<animateMotion dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD-best[1]*LOOP:.2f}s"><mpath href="#run"/></animateMotion>')
+    o.append(f'<animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD+_s:.2f}s" calcMode="discrete" keyTimes="0;{(_e-_s)/LOOP:.5f}" values="1;0"/>')
+    o.append(f'<g><animateTransform attributeName="transform" type="rotate" calcMode="discrete" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD-best[1]*LOOP:.2f}s" keyTimes="{";".join("%.5f"%v for v in _rk)}" values="{";".join(_rv)}"/>')
+    o.append('<g transform="scale(1.45)">')
     o.append(f'<path d="{MOUTH_OPEN}" fill="#ffd93b">'
              f'<animate attributeName="d" dur="0.32s" repeatCount="indefinite" values="{MOUTH_OPEN};{MOUTH_SHUT};{MOUTH_OPEN}" keyTimes="0;0.5;1"/></path>')
-    o.append('</g>')
-o.append('</g></g></g>')
+    o.append('</g></g></g>')
 
 # ---- the four ghosts --------------------------------------------------------
 GHOST='M-6,6 L-6,0 A6,6 0 0 1 6,0 L6,6 L4.0,4.2 L2.0,6 L0,4.2 L-2.0,6 L-4.0,4.2 Z'
