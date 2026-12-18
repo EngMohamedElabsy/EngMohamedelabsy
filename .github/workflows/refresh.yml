@@ -21,10 +21,16 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 build/fetch_data.py
       - name: Draw the panels
+        # pac.py is deliberately NOT run here. The pacman asset on main
+        # (assets/pacman-e34f51f.svg) was drawn by hand and pac.py does not yet
+        # reproduce its markup: it emits animateMotion along a path where the
+        # live file uses per-actor animateTransform translate with sampled
+        # positions. Running pac.py would replace the good asset with an older
+        # design at 03:17. The step goes back in once build/pac.py reproduces
+        # the live file frame for frame.
         run: |
           python3 build/gen.py
           python3 build/banner.py
-          python3 build/pac.py 6.0 build/assets/pacman.svg 96
           python3 build/publish.py .
       - name: Commit if anything moved
         run: |
