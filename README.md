@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/pacman-2df800a.svg" width="724" alt="Pac-Man eating the contribution squares, last 12 months" />
+  <img src="assets/pacman-2e2ef81.svg" width="724" alt="Pac-Man eating the contribution squares, last 12 months" />
 </p>
 
 <p align="center">
