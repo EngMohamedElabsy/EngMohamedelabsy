@@ -210,6 +210,7 @@ def window_end2(tt):
     return -1.0
 # (colour, first offset, speed factor, side) - 'head' comes at him along the route,
 # 'behind' overtakes him from behind faster than he moves. both close on him.
+POWER_STARTS=[a_ for a_,b_ in POWER]+[a_+LOOP for a_,b_ in POWER]
 GS=[('ff4d4d', 0.120,0.78,'head'),
     ('ff9ff3', 0.340,0.70,'head'),
     ('4dd0e1', 0.520,0.86,'head'),
@@ -221,7 +222,7 @@ rnd=random.Random(SEED+11); contacts=[]; pac_deaths=[]; lap_deaths={}
 ghost_prog=[]; ghost_white=[]; ghost_alpha=[]; ghost_hide=[]
 for gi,(colour,off0,g,side) in enumerate(GS):
     off=off0; prog=[]; white=[]; alpha=[]; hide=[]; dead_until=-1.0; charged_until=-1.0
-    charge_at=-1.0; rev_until=-1.0; eaten_until=-1.0
+    charge_at=-1.0; rev_until=-1.0; eaten_until=-1.0; rev_win=-1.0
     for t in KTS2:
         tt=t*(2*LOOP)
         pw=powered2(tt)
@@ -230,9 +231,10 @@ for gi,(colour,off0,g,side) in enumerate(GS):
             st=(tt%LOOP)
             for a_,b_ in POWER:
                 if a_<=st<=b_:
-                    # the pellet turns him round the moment it is eaten: for REV seconds
-                    # he runs the other way, then he flees at the frightened speed
-                    if rev_until<tt-1.0: rev_until=tt+REV
+                    # the pellet turns him round once, the moment it is eaten: for REV
+                    # seconds he runs the other way, then he flees at the frightened speed
+                    if rev_win!=a_:
+                        rev_win=a_; rev_until=tt+REV
                     break
         rate=(1.0+g) if side=='head' else (g-1.0)
         # the ghost's own speed along the route must be g x his, and the timeline now
@@ -257,6 +259,14 @@ for gi,(colour,off0,g,side) in enumerate(GS):
             elif colour=='ff9ff3': off=rnd.uniform(0.10,0.18)    # aims ahead of him
             elif colour=='4dd0e1': off=rnd.uniform(0.18,0.30)    # comes from further round, flanks
             else:                  off=rnd.uniform(0.05,0.35)    # wanders in and out
+            # a pellet has to pay off: a ghost that respawns before one is placed so it is
+            # 0.010 of the route away when the pellet is eaten - close enough that he can
+            # run it down inside the frightened window even after it turns and flees
+            _nxt=[_p for _p in POWER_STARTS if _p>tt]
+            if _nxt:
+                _r=(2.0*g+1.0)/(2.0*LOOP)
+                _o=0.010+_r*(_nxt[0]-tt)
+                if 0.010<_o<0.45: off=_o
         if dead_until>0 and tt<dead_until: eaten_until=dead_until
         h=1.0 if (dead_until>0 and tt<dead_until) else 0.0
         _w = pw and not (0<=eaten_until and tt>=eaten_until and tt<window_end2(eaten_until))
