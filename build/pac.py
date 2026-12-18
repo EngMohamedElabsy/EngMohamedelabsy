@@ -160,6 +160,115 @@ POWER.sort()
 POWER=[(a_,min(b_,D_LAP-0.6)) for a_,b_ in POWER if min(b_,D_LAP-0.6)>a_+0.4]
 PELLET_CELLS=sorted(PELLET)
 
+# ---- the four ghosts: running the route at him, head on ---------------------
+# a ghost travels backwards along the route while he travels forwards, so the gap
+# closes at the sum of the two speeds. that is a pursuit you can measure: the
+# distance between them falls frame by frame before every contact.
+STEP=0.25
+def powered(t):
+    for a,b in POWER:
+        if a<=t<=b: return True
+    return False
+N2=int(round(2*LOOP/STEP))
+KTS2=[i/float(N2) for i in range(N2+1)]
+def powered2(tt): return powered(tt % LOOP)
+def window_end2(tt):
+    m=tt%LOOP
+    for a_,b_ in POWER:
+        if a_<=m<=b_: return tt+(b_-m)
+    return -1.0
+# (colour, first offset, speed factor, side) - 'head' comes at him along the route,
+# 'behind' overtakes him from behind faster than he moves. both close on him.
+POWER_STARTS=[a_ for a_,b_ in POWER]+[a_+LOOP for a_,b_ in POWER]
+GS=[('ff4d4d', 0.500,0.78,'head'),
+    ('ff9ff3', 0.340,0.70,'head'),
+    ('4dd0e1', 0.520,0.86,'head'),
+    ('ffb74d', 0.700,0.74,'head')]
+GHOST_SPEED={c:g for c,_,g,_ in GS}
+FRIGHT=0.55   # frightened ghosts move at 55% of their hunting pace
+REV=0.9       # seconds a ghost runs the other way after a pellet is eaten
+def sim(PW, D):
+    rnd=random.Random(SEED+11); contacts=[]; pac_deaths=[]; lap_deaths={}
+    ghost_prog=[]; ghost_white=[]; ghost_alpha=[]; ghost_hide=[]
+    for gi,(colour,off0,g,side) in enumerate(GS):
+        off=off0; prog=[]; white=[]; alpha=[]; hide=[]; dead_until=-1.0; charged_until=-1.0
+        charge_at=-1.0; rev_until=-1.0; eaten_until=-1.0; rev_win=-1.0; house_done=False
+        for t in KTS2:
+            tt=t*(2*LOOP)
+            pw=powered2(tt)
+            # stagger the charge: ghost gi sets off 1.5 s after the one before it
+            if pw:
+                st=(tt%LOOP)
+                for a_,b_ in PW:
+                    if a_<=st<=b_:
+                        # the pellet turns him round once, the moment it is eaten: for REV
+                        # seconds he runs the other way, then he flees at the frightened speed
+                        if rev_win!=a_:
+                            rev_win=a_; rev_until=tt+REV
+                        break
+            rate=(1.0+g) if side=='head' else (g-1.0)
+            # the ghost's own speed along the route must be g x his, and the timeline now
+            # spans two laps, so the offset has to give back the timeline's own advance too
+            _d=((2.0*g+1.0)/(2.0*LOOP))*STEP
+            if pw:
+                _d*=FRIGHT                      # frightened: slower than his normal pace
+                if tt<rev_until: _d=-_d          # and, for a moment, going the other way
+            off-=_d
+            if off<=0.0:
+                if pw:
+                    contacts.append((round(tt,2),colour,'ghost dies',True,side)); dead_until=tt+1.2; house_done=False
+                elif D is not None and abs((tt%LOOP)-D)<0.30 and not lap_deaths.get(int(tt//LOOP)):
+                    contacts.append((round(tt,2),colour,'Pac-Man dies',False,side)); pac_deaths.append(round(tt%LOOP,2))
+                    lap_deaths[int(tt//LOOP)]=1
+                else:
+                    contacts.append((round(tt,2),colour,'passes him',False,side))
+                # comes back from a different side and a different distance each time
+                side='head'
+                # each ghost comes back the way its own behaviour hunts
+                if colour=='ff4d4d':   off=rnd.uniform(0.03,0.08)    # straight at him
+                elif colour=='ff9ff3': off=rnd.uniform(0.10,0.18)    # aims ahead of him
+                elif colour=='4dd0e1': off=rnd.uniform(0.18,0.30)    # comes from further round, flanks
+                else:                  off=rnd.uniform(0.05,0.35)    # wanders in and out
+                # a pellet has to pay off: a ghost that respawns before one is placed so it is
+                # 0.010 of the route away when the pellet is eaten - close enough that he can
+                # run it down inside the frightened window even after it turns and flees
+                _nxt=[_p for _p in POWER_STARTS if _p>tt]
+                if _nxt:
+                    _r=(2.0*g+1.0)/(2.0*LOOP)
+                    _o=0.006+_r*(_nxt[0]-tt)
+                    if 0.006<_o<0.45: off=_o
+            if dead_until>0 and tt<dead_until: eaten_until=dead_until
+            if dead_until>0 and tt>=dead_until and not house_done:
+                off=(off0-t)%1.0; house_done=True      # back at its own start, then hunts again
+            h=1.0 if (dead_until>0 and tt<dead_until) else 0.0
+            _w = pw and not (0<=eaten_until and tt>=eaten_until and tt<window_end2(eaten_until))
+            prog.append((t+off)%1.0); white.append(_w); hide.append(h); alpha.append(1.0)
+        print('ghost %s starts %s at %.2f of his pace'%(colour,side,g))
+        ghost_prog.append(prog); ghost_white.append(white); ghost_alpha.append(alpha); ghost_hide.append(hide)
+
+
+    return contacts, pac_deaths, ghost_prog, ghost_white, ghost_hide
+
+
+# The death is the LAST natural crossing of the lap, not a moment chosen for it. Clamping the
+# pellet windows to end before the death changes the ghosts near the end, so iterate to a fixed
+# point instead of assuming one pass is enough.
+PW_USE=[(a_,min(b_,_t_last-0.4)) for a_,b_ in POWER if min(b_,_t_last-0.4)>a_+0.4]; D_USE=None
+for _it in range(4):
+    _c,_d,_gp,_gw,_gh=sim(PW_USE, D_USE)
+    _cand=[round(x[0],2) for x in _c if (not x[3]) and x[0]<LOOP-0.4]
+    if not _cand: break
+    _new=max(_cand)
+    PW_USE=[(a_,min(b_,_new-0.6)) for a_,b_ in POWER if min(b_,_new-0.6)>a_+0.4]
+    if D_USE is not None and abs(_new-D_USE)<0.01: D_USE=_new; break
+    D_USE=_new
+if D_USE is None: D_USE=D_LAP
+contacts,pac_deaths,ghost_prog,ghost_white,ghost_hide=sim(PW_USE,D_USE)
+print('DEATH ON THE LAST CROSSING: %.2f s of the lap'%D_USE)
+_nearest=min(CUMF.items(), key=lambda kv: abs(kv[1]*LOOP-D_USE))
+print('nearest cell to the death: %s at route time %.2f s'%(str(_nearest[0]), _nearest[1]*LOOP))
+_D_AT=D_USE
+
 # ---- the pellets: one per day cell, coloured by that day's contribution level ----
 BASE=14.0
 LEAD=-BASE
@@ -171,7 +280,11 @@ for r in range(NR):
         cell=wk[r] if wk and r<len(wk) else None
         lvl=cell['level'] if cell else 0
         t=eaten(c,r)-LEAD_TOUCH
+        if t*LOOP > _D_AT: t=None
         # keyTimes must end at exactly 1 or Chrome drops the whole animation
+        if t is None:
+            o.append(f'<rect x="{px(c,r)-4:.1f}" y="{py(r)-4:.1f}" width="8" height="8" rx="1.7" fill="{lev(lvl)}"/>')
+            continue
         k1=min(max(t,0.0006),0.9990)
         k2=min(k1+0.0004,0.9992)
         k3=min(max(k1+back,k2+0.001),0.9985)
@@ -202,89 +315,6 @@ GH=[('ff4d4d',[26.0,58.0],1.00,0.045),
     ('ffb74d',[34.0,64.0],0.99,0.120)]
 # each ghost holds an offset along the route: negative = behind him, positive = ahead.
 # the offset closes to zero at its scheduled contact times, then opens again.
-# ---- the four ghosts: running the route at him, head on ---------------------
-# a ghost travels backwards along the route while he travels forwards, so the gap
-# closes at the sum of the two speeds. that is a pursuit you can measure: the
-# distance between them falls frame by frame before every contact.
-N2=int(round(2*LOOP/STEP))
-KTS2=[i/float(N2) for i in range(N2+1)]
-def powered2(tt): return powered(tt % LOOP)
-def window_end2(tt):
-    m=tt%LOOP
-    for a_,b_ in POWER:
-        if a_<=m<=b_: return tt+(b_-m)
-    return -1.0
-# (colour, first offset, speed factor, side) - 'head' comes at him along the route,
-# 'behind' overtakes him from behind faster than he moves. both close on him.
-POWER_STARTS=[a_ for a_,b_ in POWER]+[a_+LOOP for a_,b_ in POWER]
-GS=[('ff4d4d', 0.120,0.78,'head'),
-    ('ff9ff3', 0.340,0.70,'head'),
-    ('4dd0e1', 0.520,0.86,'head'),
-    ('ffb74d', 0.700,0.74,'head')]
-GHOST_SPEED={c:g for c,_,g,_ in GS}
-FRIGHT=0.55   # frightened ghosts move at 55% of their hunting pace
-REV=0.9       # seconds a ghost runs the other way after a pellet is eaten
-rnd=random.Random(SEED+11); contacts=[]; pac_deaths=[]; lap_deaths={}
-ghost_prog=[]; ghost_white=[]; ghost_alpha=[]; ghost_hide=[]
-for gi,(colour,off0,g,side) in enumerate(GS):
-    off=off0; prog=[]; white=[]; alpha=[]; hide=[]; dead_until=-1.0; charged_until=-1.0
-    charge_at=-1.0; rev_until=-1.0; eaten_until=-1.0; rev_win=-1.0; house_done=False
-    for t in KTS2:
-        tt=t*(2*LOOP)
-        pw=powered2(tt)
-        # stagger the charge: ghost gi sets off 1.5 s after the one before it
-        if pw:
-            st=(tt%LOOP)
-            for a_,b_ in POWER:
-                if a_<=st<=b_:
-                    # the pellet turns him round once, the moment it is eaten: for REV
-                    # seconds he runs the other way, then he flees at the frightened speed
-                    if rev_win!=a_:
-                        rev_win=a_; rev_until=tt+REV
-                    break
-        rate=(1.0+g) if side=='head' else (g-1.0)
-        # the ghost's own speed along the route must be g x his, and the timeline now
-        # spans two laps, so the offset has to give back the timeline's own advance too
-        if colour=='ff4d4d' and abs(((tt%LOOP)-(D_LAP-1.0)))<STEP*0.5:
-            off=((2.0*g+1.0)/(2.0*LOOP))*1.0     # arrives on him at D_LAP
-        _d=((2.0*g+1.0)/(2.0*LOOP))*STEP
-        if pw:
-            _d*=FRIGHT                      # frightened: slower than his normal pace
-            if tt<rev_until: _d=-_d          # and, for a moment, going the other way
-        off-=_d
-        if off<=0.0:
-            if pw:
-                contacts.append((round(tt,2),colour,'ghost dies',True,side)); dead_until=tt+1.2; house_done=False
-            elif abs((tt%LOOP)-D_LAP)<0.30 and not lap_deaths.get(int(tt//LOOP)):
-                contacts.append((round(tt,2),colour,'Pac-Man dies',False,side)); pac_deaths.append(round(tt%LOOP,2))
-                lap_deaths[int(tt//LOOP)]=1
-            else:
-                contacts.append((round(tt,2),colour,'passes him',False,side))
-            # comes back from a different side and a different distance each time
-            side='head'
-            # each ghost comes back the way its own behaviour hunts
-            if colour=='ff4d4d':   off=rnd.uniform(0.03,0.08)    # straight at him
-            elif colour=='ff9ff3': off=rnd.uniform(0.10,0.18)    # aims ahead of him
-            elif colour=='4dd0e1': off=rnd.uniform(0.18,0.30)    # comes from further round, flanks
-            else:                  off=rnd.uniform(0.05,0.35)    # wanders in and out
-            # a pellet has to pay off: a ghost that respawns before one is placed so it is
-            # 0.010 of the route away when the pellet is eaten - close enough that he can
-            # run it down inside the frightened window even after it turns and flees
-            _nxt=[_p for _p in POWER_STARTS if _p>tt]
-            if _nxt:
-                _r=(2.0*g+1.0)/(2.0*LOOP)
-                _o=0.006+_r*(_nxt[0]-tt)
-                if 0.006<_o<0.45: off=_o
-        if dead_until>0 and tt<dead_until: eaten_until=dead_until
-        if dead_until>0 and tt>=dead_until and not house_done:
-            off=(off0-t)%1.0; house_done=True      # back at its own start, then hunts again
-        h=1.0 if (dead_until>0 and tt<dead_until) else 0.0
-        _w = pw and not (0<=eaten_until and tt>=eaten_until and tt<window_end2(eaten_until))
-        prog.append((t+off)%1.0); white.append(_w); hide.append(h); alpha.append(1.0)
-    print('ghost %s starts %s at %.2f of his pace'%(colour,side,g))
-    ghost_prog.append(prog); ghost_white.append(white); ghost_alpha.append(alpha); ghost_hide.append(hide)
-
-
 # ---- his run: the continuous motion he has always had ------------------------
 _cum=[0.0]
 for _i in range(len(pts)-1):
@@ -303,7 +333,6 @@ if _rk[-1]<0.9999: _rk.append(1.0); _rv.append('%d'%_ang[-1])
 # there to eat them - measured: 20 such cells a lap. The only blank is the 0.6 s at the lap
 # boundary, which hides the 709-unit reset.
 _deaths=sorted(set(round(x,2) for x in pac_deaths))
-_D_AT=max(min([d for d in pac_deaths], default=D_LAP), _t_last)+0.02
 _segs=[(0.0, min(_D_AT, LOOP-0.05))]   # visible all lap, then the death takes him to the restart
 
 MOUTH_OPEN='M0,0 L3.63,-4.65 A5.9,5.9 0 1 0 3.63,4.65 Z'
