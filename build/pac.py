@@ -151,7 +151,13 @@ for _t,_lv,_cell in _bright:
 if len(POWER)>1 and POWER[0][0]+LOOP-POWER[-1][0] < MIN_GAP:   # wrap-around check
     print('dropping the last pellet: it would sit on top of the first one across the loop')
     PELLET.pop(sorted(PELLET, key=lambda c: -(CUMF[c]*LOOP))[0]); POWER.pop()
+_t_last=(max(CUMF.values())-LEAD_TOUCH)*LOOP      # the last cell of the route is eaten here
+D_LAP=min(_t_last+0.12, LOOP-0.20)                # he dies once a lap, after the last cell
+print('death at %.2f s of the lap (last cell eaten at %.2f)'%(D_LAP,_t_last))
 POWER.sort()
+# no pellet window may run into the death at the end of the lap, or the ghost that catches
+# him there would be eaten instead of killing him
+POWER=[(a_,min(b_,D_LAP-0.6)) for a_,b_ in POWER if min(b_,D_LAP-0.6)>a_+0.4]
 PELLET_CELLS=sorted(PELLET)
 
 # ---- the pellets: one per day cell, coloured by that day's contribution level ----
@@ -222,7 +228,7 @@ rnd=random.Random(SEED+11); contacts=[]; pac_deaths=[]; lap_deaths={}
 ghost_prog=[]; ghost_white=[]; ghost_alpha=[]; ghost_hide=[]
 for gi,(colour,off0,g,side) in enumerate(GS):
     off=off0; prog=[]; white=[]; alpha=[]; hide=[]; dead_until=-1.0; charged_until=-1.0
-    charge_at=-1.0; rev_until=-1.0; eaten_until=-1.0; rev_win=-1.0
+    charge_at=-1.0; rev_until=-1.0; eaten_until=-1.0; rev_win=-1.0; house_done=False
     for t in KTS2:
         tt=t*(2*LOOP)
         pw=powered2(tt)
@@ -239,6 +245,8 @@ for gi,(colour,off0,g,side) in enumerate(GS):
         rate=(1.0+g) if side=='head' else (g-1.0)
         # the ghost's own speed along the route must be g x his, and the timeline now
         # spans two laps, so the offset has to give back the timeline's own advance too
+        if colour=='ff4d4d' and abs(((tt%LOOP)-(D_LAP-1.0)))<STEP*0.5:
+            off=((2.0*g+1.0)/(2.0*LOOP))*1.0     # arrives on him at D_LAP
         _d=((2.0*g+1.0)/(2.0*LOOP))*STEP
         if pw:
             _d*=FRIGHT                      # frightened: slower than his normal pace
@@ -246,10 +254,10 @@ for gi,(colour,off0,g,side) in enumerate(GS):
         off-=_d
         if off<=0.0:
             if pw:
-                contacts.append((round(tt,2),colour,'ghost dies',True,side)); dead_until=tt+0.45
-            elif lap_deaths.get(int(tt//LOOP),0) < 4:
+                contacts.append((round(tt,2),colour,'ghost dies',True,side)); dead_until=tt+1.2; house_done=False
+            elif abs((tt%LOOP)-D_LAP)<0.30 and not lap_deaths.get(int(tt//LOOP)):
                 contacts.append((round(tt,2),colour,'Pac-Man dies',False,side)); pac_deaths.append(round(tt%LOOP,2))
-                lap_deaths[int(tt//LOOP)]=lap_deaths.get(int(tt//LOOP),0)+1
+                lap_deaths[int(tt//LOOP)]=1
             else:
                 contacts.append((round(tt,2),colour,'passes him',False,side))
             # comes back from a different side and a different distance each time
@@ -265,9 +273,11 @@ for gi,(colour,off0,g,side) in enumerate(GS):
             _nxt=[_p for _p in POWER_STARTS if _p>tt]
             if _nxt:
                 _r=(2.0*g+1.0)/(2.0*LOOP)
-                _o=0.010+_r*(_nxt[0]-tt)
-                if 0.010<_o<0.45: off=_o
+                _o=0.006+_r*(_nxt[0]-tt)
+                if 0.006<_o<0.45: off=_o
         if dead_until>0 and tt<dead_until: eaten_until=dead_until
+        if dead_until>0 and tt>=dead_until and not house_done:
+            off=(off0-t)%1.0; house_done=True      # back at its own start, then hunts again
         h=1.0 if (dead_until>0 and tt<dead_until) else 0.0
         _w = pw and not (0<=eaten_until and tt>=eaten_until and tt<window_end2(eaten_until))
         prog.append((t+off)%1.0); white.append(_w); hide.append(h); alpha.append(1.0)
@@ -293,7 +303,8 @@ if _rk[-1]<0.9999: _rk.append(1.0); _rv.append('%d'%_ang[-1])
 # there to eat them - measured: 20 such cells a lap. The only blank is the 0.6 s at the lap
 # boundary, which hides the 709-unit reset.
 _deaths=sorted(set(round(x,2) for x in pac_deaths))
-_segs=[(0.0, LOOP)]   # always visible: every cell must vanish with him on screen
+_D_AT=max(min([d for d in pac_deaths], default=D_LAP), _t_last)+0.02
+_segs=[(0.0, min(_D_AT, LOOP-0.05))]   # visible all lap, then the death takes him to the restart
 
 MOUTH_OPEN='M0,0 L3.63,-4.65 A5.9,5.9 0 1 0 3.63,4.65 Z'
 MOUTH_SHUT='M0,0 L5.9,-0.05 A5.9,5.9 0 1 0 5.9,0.05 Z'
@@ -355,19 +366,6 @@ for gi,(colour,off0,g,side0) in enumerate(GS):
         o.append(f'<animate attributeName="opacity" dur="{2*LOOP}s" repeatCount="indefinite" begin="{LEAD}s" calcMode="discrete" keyTimes="{";".join("%.5f"%v for v in ak)}" values="{";".join(av)}"/>')
     o.append('</g></g>')
 
-# ---- his own death: only on an unpowered contact, never while powered -------
-_thin=[]; _lastd=-1e9
-for _d in sorted(set(round(x,2) for x in pac_deaths)):
-    if _d-_lastd>=16.0: _thin.append(_d); _lastd=_d
-_fade=_thin
-if _fade:
-    dk=[0.0]; dv=['1']
-    for t in _fade:
-        m=t%LOOP
-        for off,val in ((0.0,'1'),(0.06,'0'),(0.62,'0'),(0.70,'1')):
-            dk.append(min((m+off)/LOOP,0.9985)); dv.append(val)
-    if dk[-1]<0.9999: dk.append(1.0); dv.append('1')
-    o.append(f'<animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD}s" keyTimes="{";".join("%.5f"%v for v in dk)}" values="{";".join(dv)}"/>')
 ACTIVE=sum(1 for w in weeks for c in w if c and c['level']>0)
 o.append(f'<text x="{X0}" y="{H-28}" font-family="{MONO}" font-size="12" fill="#39d353">{total:,} contributions on {ACTIVE} active days</text>')
 o.append('</svg>')
