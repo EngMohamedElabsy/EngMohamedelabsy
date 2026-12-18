@@ -288,20 +288,21 @@ for _i in range(1,len(_ang)):
     if _ang[_i]!=_ang[_i-1]:
         _rk.append(min(_cum[_i]/LEN,0.9995)); _rv.append('%d'%_ang[_i])
 if _rk[-1]<0.9999: _rk.append(1.0); _rv.append('%d'%_ang[-1])
+# ONE visible stretch for the whole lap. A death no longer blanks him: cells keep vanishing
+# on his motion timeline, so blanking him at a death leaves cells disappearing with nobody
+# there to eat them - measured: 20 such cells a lap. The only blank is the 0.6 s at the lap
+# boundary, which hides the 709-unit reset.
 _deaths=sorted(set(round(x,2) for x in pac_deaths))
-_segs=[]; _prev=0.0
-for _d in _deaths:
-    if _d-0.5>_prev+0.3: _segs.append((max(_prev,0.6),_d))
-    _prev=_d+0.5
-if _prev+0.3<LOOP: _segs.append((max(_prev,0.6),LOOP))
-_segs=[(a,min(b,LOOP-0.6)) for (a,b) in _segs if min(b,LOOP-0.6)>a+0.05]
+_segs=[(0.0, LOOP)]   # always visible: every cell must vanish with him on screen
 
 MOUTH_OPEN='M0,0 L3.63,-4.65 A5.9,5.9 0 1 0 3.63,4.65 Z'
 MOUTH_SHUT='M0,0 L5.9,-0.05 A5.9,5.9 0 1 0 5.9,0.05 Z'
 # Every window is a copy of the same motion with its OWN fixed phase, chosen at build
 # time: at the switch the copy on screen is the one furthest from the place he died.
 # Deterministic, varied, and no random landing points.
-_phases=[0.0,0.5,0.25,0.75,0.125,0.375,0.625,0.875,0.0625,0.5625]
+# One geometry for every copy: the cells are eaten on the single motion timeline, so a
+# copy at any other phase would blank cells he is nowhere near. Phase 0 everywhere.
+_phases=[0.0]
 print('HIS WINDOWS: start, death before it, phase chosen')
 for _segs_i,(_s,_e) in enumerate(_segs):
     _death=max([d for d in _deaths if d<=_s], default=0.0)
@@ -317,9 +318,10 @@ for _segs_i,(_s,_e) in enumerate(_segs):
     # rotate through the phases that land far enough away, so the landings vary
     best=_cands[_segs_i % len(_cands)]
     print('  %.2f-%.2f s  died at %.2f  phase %.4f  lands %.2f of the route'%(_s,_e,_death,best[1],best[2]))
-    o.append('<g opacity="0">')
+    o.append('<g opacity="0">' if _e-_s < LOOP-0.01 else '<g>')
     o.append(f'<animateMotion dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD-best[1]*LOOP:.2f}s"><mpath href="#run"/></animateMotion>')
-    o.append(f'<animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD+_s:.2f}s" calcMode="discrete" keyTimes="0;{(_e-_s)/LOOP:.5f}" values="1;0"/>')
+    if _e-_s < LOOP-0.01:
+        o.append(f'<animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD+_s:.2f}s" calcMode="discrete" keyTimes="0;{(_e-_s)/LOOP:.5f}" values="1;0"/>')
     o.append(f'<g><animateTransform attributeName="transform" type="rotate" calcMode="discrete" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD-best[1]*LOOP:.2f}s" keyTimes="{";".join("%.5f"%v for v in _rk)}" values="{";".join(_rv)}"/>')
     o.append('<g transform="scale(1.45)">')
     o.append(f'<path d="{MOUTH_OPEN}" fill="#ffd93b">'
