@@ -164,7 +164,7 @@ PELLET_CELLS=sorted(PELLET)
 # a ghost travels backwards along the route while he travels forwards, so the gap
 # closes at the sum of the two speeds. that is a pursuit you can measure: the
 # distance between them falls frame by frame before every contact.
-STEP=0.05
+STEP=0.1
 def powered(t):
     for a,b in POWER:
         if a<=t<=b: return True
@@ -214,7 +214,7 @@ def sim(PW, D):
         for k in range(len(pts)-1):
             t0,t1=pts[k],pts[k+1]
             if k<len(mine):
-                cps += [(t1-2.0,45.0),(t1,0.0),(t1+0.35,900.0)]   # it gets him / he eats it
+                cps += [(t1-0.8,45.0),(t1,0.0),(t1+0.30,900.0)]   # it gets him / he eats it
             else:
                 cps += [(t0+0.35*(t1-t0),180.0),(t0+0.70*(t1-t0),45.0),(t1,900.0)]
         for t in KTS2:
@@ -230,7 +230,11 @@ def sim(PW, D):
             dd=abs(prog[i][k]-(tt/LOOP)%1.0); dd=min(dd,1.0-dd)
             if dd<=RAD:
                 ev=min(events,key=lambda e: abs(e[0]-tt))
-                kind=ev[1] if abs(ev[0]-tt)<3.0 else 'UNCLASSIFIED'
+                _pw=any(a_<=tt%LOOP<=b_ for a_,b_ in PW)
+                if ev[1]=='eaten' and not _pw: kind='DEFECT: eaten while coloured'
+                elif ev[1]=='death' and _pw: kind='DEFECT: death while frightened'
+                elif abs(ev[0]-tt)<3.0: kind=ev[1]
+                else: kind='UNCLASSIFIED'
                 contacts.append((round(tt,2),GS[i][0],kind))
                 if kind=='death': pac_deaths.append(round(tt%LOOP,2))
     # collapse consecutive duplicates
