@@ -104,23 +104,6 @@ def load_icon(slug):
     vb=re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"',txt)
     v=float(vb.group(1)) if vb else 24.0
     return out, v
-def _lum(h):
-    r_,g_,b_=[int(h[k:k+2],16)/255 for k in (1,3,5)]
-    f=lambda c: c/12.92 if c<=0.03928 else ((c+0.055)/1.055)**2.4
-    return 0.2126*f(r_)+0.7152*f(g_)+0.0722*f(b_)
-def bright(hexc, minratio=2.0, bg='#111820'):
-    """Keep the brand's own colour. Lift it toward white only when it would
-    vanish against the chip background, and only as far as it has to go."""
-    hexc=hexc.strip()
-    if len(hexc)==4: hexc='#'+''.join(c*2 for c in hexc[1:])
-    lb=_lum(bg)
-    if (_lum(hexc)+0.05)/(lb+0.05)>=minratio: return hexc
-    r_,g_,b_=int(hexc[1:3],16),int(hexc[3:5],16),int(hexc[5:7],16)
-    for k in range(5,90,5):
-        f=k/100.0
-        c='#%02x%02x%02x'%(int(r_+(255-r_)*f),int(g_+(255-g_)*f),int(b_+(255-b_)*f))
-        if (_lum(c)+0.05)/(lb+0.05)>=minratio: return c
-    return '#e6edf3'
 import json as _json
 _lg=_json.load(open('build/langs.json'))
 _tot=_lg['total']
@@ -129,34 +112,51 @@ _slug={'JavaScript':'javascript','HTML':'html5','CSS':'css','Jupyter Notebook':'
 for name,b in _lg['langs']:
     if name not in _slug: continue
     lab={'Jupyter Notebook':'Jupyter','TSQL':'T-SQL'}.get(name,name)
-    LANGS.append((_slug.get(name),lab,round(100.0*b/_tot,2)))
-LANGS.append(('java','Java','19 files'))
+    LANGS.append((_slug.get(name),lab,100.0*b/_tot))
+# Java is 19 files with no bytes of its own in langs.json, so its share is too
+# small to draw and too small to print; it keeps a colour and a sliver.
+LANGS.append(('java','Java',0.0))
+# Other is whatever is left of the 100 per cent, so the bar and the rows agree.
+LANGS.append(('other','Other',max(0.0,100.0-sum(p for _,_,p in LANGS))))
 # GitHub's own language colours, from github-linguist/linguist lib/linguist/languages.yml (fetched 17 Dec 2026).
 # Two are lifted along their own hue where the published value fails 4.5:1 on this background:
 #   CSS  #663399 -> #9865cc   (published value measured 2.25:1)
 #   Python #3572A5 -> #3c81bb (published value measured 3.70:1)
 LC={'JavaScript':'#f1e05a','HTML':'#e34c26','CSS':'#9865cc','Jupyter':'#DA5B0B',
-    'Python':'#3c81bb','T-SQL':'#e38c00','Java':'#b07219'}
+    'Python':'#3c81bb','Java':'#b07219','Other':'#e6edf3'}
 # ---- the stack, grouped, every entry traceable to one of his repos ----------
+# Four of these have no brand mark that belongs to them - SMOTE is a technique,
+# REST is a style, JDBC and python-chess are not brands - so they are drawn as
+# glyphs that describe the thing rather than a brand:
+#   SMOTE balance scales, REST API a plug, JDBC a database, python-chess a knight.
+# Icons: Font Awesome Free 6 (CC BY 4.0), fontawesome.com/license/free
 TOOLS=[('git','Git'),('githubactions','GitHub Actions'),('docker','Docker'),('playwright','Playwright'),
-       ('streamlit','Streamlit'),('customtkinter','customtkinter'),('init:G','Pygame'),('Pillow','Pillow'),('init:P','python-chess')]
-ML=[('scikitlearn','scikit-learn'),('XGBoost','XGBoost'),('init:S','SMOTE'),('pandas','pandas'),('numpy','NumPy'),
-    ('init:M','Matplotlib'),('init:N','Seaborn'),('init:J','joblib')]
+       ('streamlit','Streamlit'),('customtkinter','customtkinter'),('pygame','Pygame'),('Pillow','Pillow'),('glyph-chess-knight','python-chess')]
+ML=[('scikitlearn','scikit-learn'),('XGBoost','XGBoost'),('glyph-scale-balanced','SMOTE'),('pandas','pandas'),('numpy','NumPy'),
+    ('matplotlib','Matplotlib'),('seaborn','Seaborn'),('joblib','joblib')]
 FRONT=[('html5','HTML'),('css','CSS'),('javascript','JavaScript')]
-BACK=[('nodedotjs','Node.js'),('express','Express'),('mysql','MySQL'),('mongodb','MongoDB'),('init:A','REST API'),
-      ('java','Java Swing'),('init:D','JDBC'),('microsoftsqlserver','SQL Server')]
-# every item carries its own real mark: a brand icon from simple-icons, or the project's own logo file
+BACK=[('nodedotjs','Node.js'),('express','Express'),('mysql','MySQL'),('mongodb','MongoDB'),('glyph-plug','REST API'),
+      ('java','Java Swing'),('glyph-database','JDBC'),('microsoftsqlserver','SQL Server')]
+# every item carries its own real mark: a brand icon from simple-icons, the
+# project's own logo file, or a Font Awesome glyph where no brand mark exists
 # (file, width at 16px tall) - every one of these sits beside its name in the chip
 MARKS={'XGBoost':('build/marks/mark-xgb-sq.png',16),
        'Pillow':('build/marks/mark-pillow.png',14),'customtkinter':('build/marks/mark-ctk.png',16),
-       'Python':('build/marks/mark-python.png',16)}   # official two-tone mark, never tinted
+       'Python':('build/marks/mark-python.png',16),   # official two-tone mark, never tinted
+       'Pygame':('build/marks/mark-pygame.png',16),'Matplotlib':('build/marks/mark-matplotlib.png',16),
+       'Seaborn':('build/marks/mark-seaborn.png',16),'joblib':('build/marks/mark-joblib.png',16)}
 import base64
 def markuri(label):
     path,w=MARKS[label]
     b=base64.b64encode(open(path,'rb').read()).decode()
     return 'data:image/png;base64,'+b, w
+def load_glyph(slug):
+    txt=open(f'build/icons/{slug}.svg').read()
+    vb=re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"',txt)
+    return re.findall(r'<path d="([^"]+)"',txt), float(vb.group(1)), float(vb.group(2))
+GLYPH_H=20.0        # glyph height inside the 30px tile
 MONOF="ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace"
-W3=620
+W3=700
 SHORT={'Pull requests':'PULL REQS','Repositories':'REPOS'}
 _st=_json.load(open('build/stats.json'))
 stats=[('Commits','{:,}'.format(_st['commits'])),('Pull requests','{:,}'.format(_st['prs'])),
@@ -172,37 +172,36 @@ MS=30            # mark size in a chip
 PAD=13
 def chipw(label):
     if label in MARKS: iw=round(MARKS[label][1]*MS/16.0,2); return PAD+iw+8+len(label)*ADV+PAD
-    if _has_mark(label): return PAD+MS+8+len(label)*ADV+PAD
-    return PAD+len(label)*ADV+PAD
-def _slugof(label):
-    for slug,lab in TOOLS+ML+FRONT+BACK:
-        if lab==label: return slug
-    return None
-def _has_mark(label):
-    if label in MARKS: return True
-    return True
+    return PAD+MS+8+len(label)*ADV+PAD
 def icon(slug,label,cx,cy,size=MS):
     out=[]
     if label in MARKS:
         uri,w0=markuri(label)
         w=round(w0*size/16.0,2)
         out.append(f'<image x="{round(cx,2)}" y="{round(cy,2)}" width="{w}" height="{size}" href="{uri}"/>')
-    elif slug and slug.startswith('init:'):
-        t=slug[5:]
+    elif slug and slug.startswith('glyph-'):
         out.append(f'<rect x="{round(cx,2)}" y="{round(cy,2)}" width="{size}" height="{size}" rx="{round(size*0.24,2)}" fill="#1b2530" stroke="#2b3a4a" stroke-width="1"/>')
-        fs=round(size*(0.72 if len(t)<=1 else 0.50),2)
-        out.append(f'<text x="{round(cx+size/2,2)}" y="{round(cy+size/2+fs*0.36,2)}" text-anchor="middle" font-family="{MONOF}" font-size="{fs}" fill="#c9d1d9">{t}</text>')
+        paths,w,h=load_glyph(slug)
+        k=GLYPH_H/h; gw=w*k
+        gx=round(cx+(size-gw)/2,2); gy=round(cy+(size-GLYPH_H)/2,2)
+        out.append(f'<g transform="translate({gx},{gy}) scale({round(k,5)})">')
+        for d in paths: out.append(f'<path d="{d}" fill="#c9d1d9"/>')
+        out.append('</g>')
+    elif label=='Other':
+        # three dots in the colours of the three biggest languages
+        for j,cc in enumerate(['#f1e05a','#e34c26','#9865cc']):
+            out.append(f'<circle cx="{round(cx+6.6+j*8.4,1)}" cy="{round(cy+size/2,1)}" r="4.5" fill="{cc}"/>')
     elif slug:
         paths,vb=load_icon(slug)
         k=size/vb
         out.append(f'<g transform="translate({round(cx,2)},{round(cy,2)}) scale({round(k,4)})">')
-        for d,fl in paths: out.append(f'<path d="{d}" fill="{bright(fl)}"/>')
+        for d,fl in paths: out.append(f'<path d="{d}" fill="{fl}"/>')   # brand fill verbatim, never tinted
         out.append('</g>')
     return out
-BARP=62.0          # row pitch in the languages block
+BARP=66.0          # row pitch in the languages block
 IBAR=30            # mark size there
-F_LAB=21.0; F_PCT=21.0; H_BAR=14
-PCTX=594.0; BARX=26.0; BARW=568.0
+F_LAB=23.0; F_PCT=22.0; H_BAR=16
+PCTX=W3-26; BARX=26.0; BARW=W3-52.0
 y=104.0; plan=[]
 for cap,kind,items in SEC:
     y+=46
@@ -236,19 +235,17 @@ o.append('<style>'
          '</style>')
 o.append(f'<rect width="{W3}" height="{H3}" rx="10" fill="#0b0f14"/>')
 for i,(lab,val) in enumerate(stats):
-    x=26+i*142
+    x=26+i*162
     o.append(f'<text x="{x}" y="60" font-family="{MONOF}" font-size="30" fill="#e6edf3">{val}</text>')
-    o.append(f'<text x="{x}" y="84" font-family="{MONOF}" font-size="19" letter-spacing="1.0" fill="#8b949e">{SHORT.get(lab,lab).upper()}</text>')
+    o.append(f'<text x="{x}" y="84" font-family="{MONOF}" font-size="22" letter-spacing="1.0" fill="#8b949e">{SHORT.get(lab,lab).upper()}</text>')
 o.append(f'<rect x="26" y="100" width="{W3-52}" height="1" fill="#1c242e"/>')
-mx=max(p for _,_,p in LANGS if not isinstance(p,str))
 for cap,kind,items,capy,cy in plan:
-    o.append(f'<text x="26" y="{capy}" font-family="{MONOF}" font-size="19" letter-spacing="1.2" fill="#7c8590">{cap}</text>')
+    o.append(f'<text x="26" y="{capy}" font-family="{MONOF}" font-size="22" letter-spacing="1.2" fill="#7c8590">{cap}</text>')
     if kind=='bars':
         # the whole split at a glance, in the same colours as the rows below
         sx=26.0; SW=W3-52.0
         o.append(f'<rect x="26" y="{cy-6}" width="{SW}" height="14" rx="7" fill="#161b22"/>')
         for slug,label,pct in items:
-            if isinstance(pct,str): continue
             w=SW*pct/100.0
             o.append(f'<rect x="{sx:.1f}" y="{cy-6}" width="{max(1.5,w):.1f}" height="14" fill="{LC.get(label,"#39d353")}"/>')
             sx+=w
@@ -257,24 +254,28 @@ for cap,kind,items,capy,cy in plan:
             by=cy+k*BARP+26
             o+=icon(slug,label,26,by-IBAR/2+2,IBAR)
             o.append(f'<text x="70" y="{by+6}" font-family="{MONOF}" font-size="{F_LAB}" fill="#c9d1d9">{label}</text>')
-            if isinstance(pct,str):
-                o.append(f'<text x="{W3-26}" y="{by+6}" text-anchor="end" font-family="{MONOF}" font-size="{F_PCT}" fill="#8b949e">{pct}</text>')
-            else:
-                o.append(f'<text x="{W3-26}" y="{by+6}" text-anchor="end" font-family="{MONOF}" font-size="{F_PCT}" fill="#8b949e">{pct:.2f}%</text>')
-                o.append(f'<rect x="26" y="{by+16}" width="{W3-52}" height="{H_BAR}" rx="{H_BAR/2}" fill="#161b22"/>')
-                fw=max(2.0,(W3-52)*pct/100.0)
-                o.append(f'<rect class="bar" x="26" y="{by+16}" width="{round(fw,1)}" height="{H_BAR}" rx="{H_BAR/2}" fill="{LC.get(label,"#39d353")}" style="animation-delay:{k*90}ms"/>')
+            shown='&lt;0.1%' if pct<0.1 else f'{pct:.2f}%'
+            o.append(f'<text x="{PCTX}" y="{by+6}" text-anchor="end" font-family="{MONOF}" font-size="{F_PCT}" fill="#8b949e">{shown}</text>')
+            o.append(f'<rect x="26" y="{by+22}" width="{W3-52}" height="{H_BAR}" rx="{H_BAR/2}" fill="#161b22"/>')
+            fw=max(2.0,(W3-52)*pct/100.0)
+            o.append(f'<rect class="bar" x="26" y="{by+22}" width="{round(fw,1)}" height="{H_BAR}" rx="{H_BAR/2}" fill="{LC.get(label,"#39d353")}" style="animation-delay:{k*90}ms"/>')
     else:
         for ri,row in enumerate(items):
             for (slug,label),cx,w in row:
                 cyy=cy+ri*(CH_H+CH_GAP)
                 o.append(f'<rect x="{round(cx,1)}" y="{round(cyy,1)}" width="{round(w,1)}" height="{CH_H}" rx="9" fill="#111820" stroke="#1f2a35" stroke-width="1"/>')
                 tx=cx+PAD
-                if _has_mark(label):
+                if label in MARKS:
                     o+=icon(slug,label,cx+PAD,cyy+(CH_H-MS)/2,MS)
-                    iw=round(MARKS[label][1]*MS/16.0,2) if label in MARKS else MS
+                    iw=round(MARKS[label][1]*MS/16.0,2)
                     tx=cx+PAD+iw+8
-                o.append(f'<text x="{round(tx,1)}" y="{round(cyy+CH_H/2+5,1)}" font-family="{MONOF}" font-size="21" fill="#c9d1d9">{label}</text>')
+                elif slug and slug.startswith('glyph-'):
+                    o+=icon(slug,label,cx+PAD,cyy+(CH_H-MS)/2,MS)
+                    tx=cx+PAD+MS+8
+                else:
+                    o+=icon(slug,label,cx+PAD,cyy+(CH_H-MS)/2,MS)
+                    tx=cx+PAD+MS+8
+                o.append(f'<text x="{round(tx,1)}" y="{round(cyy+CH_H/2+5,1)}" font-family="{MONOF}" font-size="23" fill="#c9d1d9">{label}</text>')
 o.append('</svg>')
 open('build/assets/numbers.svg','w').write('\n'.join(o))
 print('panel', W3, H3)
