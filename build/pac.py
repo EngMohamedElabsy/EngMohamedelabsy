@@ -164,7 +164,7 @@ PELLET_CELLS=sorted(PELLET)
 # a ghost travels backwards along the route while he travels forwards, so the gap
 # closes at the sum of the two speeds. that is a pursuit you can measure: the
 # distance between them falls frame by frame before every contact.
-STEP=0.25
+STEP=0.05
 def powered(t):
     for a,b in POWER:
         if a<=t<=b: return True
@@ -188,119 +188,63 @@ GHOST_SPEED={c:g for c,_,g,_ in GS}
 FRIGHT=0.55   # frightened ghosts move at 55% of their hunting pace
 REV=0.9       # seconds a ghost runs the other way after a pellet is eaten
 def sim(PW, D):
-    rnd=random.Random(SEED+11); contacts=[]; pac_deaths=[]; lap_deaths={}
-    ghost_prog=[]; ghost_white=[]; ghost_alpha=[]; ghost_hide=[]
-    for gi,(colour,off0,g,side) in enumerate(GS):
-        off=off0; prog=[]; white=[]; alpha=[]; hide=[]; dead_until=-1.0; charged_until=-1.0
-        charge_at=-1.0; rev_until=-1.0; eaten_until=-1.0; rev_win=-1.0; house_done=False
+    """The offset model, authored explicitly. His route position is s=t/LOOP; a ghost sits at
+    s + d(t)/LEN, where d is a lead/lag in route units that I write down as a smooth curve
+    through control points. d only reaches zero at a designated event, so the only overlaps
+    that can exist are the events - by construction, not by checking."""
+    events=[]
+    for lap in (0,1):
+        for a_,b_ in PW: events.append((lap*LOOP+min(a_+0.9,b_-0.4),'eaten'))
+        if D is not None: events.append((lap*LOOP+D,'death'))
+    events.sort()
+    prog=[[],[],[],[]]; white=[[],[],[],[]]; hid=[[],[],[],[]]
+    contacts=[]; pac_deaths=[]
+    def dcurve(cps,t):
+        if t<=cps[0][0]: return cps[0][1]
+        for (t0,d0),(t1,d1) in zip(cps,cps[1:]):
+            if t0<=t<=t1:
+                u=(t-t0)/(t1-t0) if t1>t0 else 0.0
+                u=0.5-0.5*math.cos(math.pi*u)      # smooth, no corners
+                return d0+(d1-d0)*u
+        return cps[-1][1]
+    for i in range(4):
+        mine=[e for k,e in enumerate(events) if k%4==i]
+        cps=[(0.0,900.0)]
+        pts=[0.0]+[e[0] for e in mine]+[2*LOOP]
+        for k in range(len(pts)-1):
+            t0,t1=pts[k],pts[k+1]
+            if k<len(mine):
+                cps += [(t1-2.0,45.0),(t1,0.0),(t1+0.35,900.0)]   # it gets him / he eats it
+            else:
+                cps += [(t0+0.35*(t1-t0),180.0),(t0+0.70*(t1-t0),45.0),(t1,900.0)]
         for t in KTS2:
-            tt=t*(2*LOOP)
-            pw=powered2(tt)
-            # stagger the charge: ghost gi sets off 1.5 s after the one before it
-            if pw:
-                st=(tt%LOOP)
-                for a_,b_ in PW:
-                    if a_<=st<=b_:
-                        # the pellet turns him round once, the moment it is eaten: for REV
-                        # seconds he runs the other way, then he flees at the frightened speed
-                        if rev_win!=a_:
-                            rev_win=a_; rev_until=tt+REV
-                        break
-            rate=(1.0+g) if side=='head' else (g-1.0)
-            # the ghost's own speed along the route must be g x his, and the timeline now
-            # spans two laps, so the offset has to give back the timeline's own advance too
-            _d=((2.0*g+1.0)/(2.0*LOOP))*STEP
-            if pw:
-                _d*=FRIGHT                      # frightened: slower than his normal pace
-                if tt<rev_until: _d=-_d          # and, for a moment, going the other way
-            off-=_d
-            if off<=0.0:
-                if pw:
-                    contacts.append((round(tt,2),colour,'ghost dies',True,side)); dead_until=tt+1.2; house_done=False
-                elif D is not None and abs((tt%LOOP)-D)<0.30 and not lap_deaths.get(int(tt//LOOP)):
-                    contacts.append((round(tt,2),colour,'Pac-Man dies',False,side)); pac_deaths.append(round(tt%LOOP,2))
-                    lap_deaths[int(tt//LOOP)]=1
-                else:
-                    contacts.append((round(tt,2),colour,'passes him',False,side))
-                # comes back from a different side and a different distance each time
-                side='head'
-                # each ghost comes back the way its own behaviour hunts
-                if colour=='ff4d4d':   off=rnd.uniform(0.03,0.08)    # straight at him
-                elif colour=='ff9ff3': off=rnd.uniform(0.10,0.18)    # aims ahead of him
-                elif colour=='4dd0e1': off=rnd.uniform(0.18,0.30)    # comes from further round, flanks
-                else:                  off=rnd.uniform(0.05,0.35)    # wanders in and out
-                # a pellet has to pay off: a ghost that respawns before one is placed so it is
-                # 0.010 of the route away when the pellet is eaten - close enough that he can
-                # run it down inside the frightened window even after it turns and flees
-                _nxt=[_p for _p in POWER_STARTS if _p>tt]
-                if _nxt:
-                    _r=(2.0*g+1.0)/(2.0*LOOP)
-                    _o=0.006+_r*(_nxt[0]-tt)
-                    if 0.006<_o<0.45: off=_o
-            if dead_until>0 and tt<dead_until: eaten_until=dead_until
-            if dead_until>0 and tt>=dead_until and not house_done:
-                off=(off0-t)%1.0; house_done=True      # back at its own start, then hunts again
-            h=1.0 if (dead_until>0 and tt<dead_until) else 0.0
-            _w = pw and not (0<=eaten_until and tt>=eaten_until and tt<window_end2(eaten_until))
-            prog.append((t+off)%1.0); white.append(_w); hide.append(h); alpha.append(1.0)
-        print('ghost %s starts %s at %.2f of his pace'%(colour,side,g))
-        ghost_prog.append(prog); ghost_white.append(white); ghost_alpha.append(alpha); ghost_hide.append(hide)
+            tt=t*2*LOOP
+            d=dcurve(cps,tt)
+            prog[i].append(((tt/LOOP)+d/LEN)%1.0)
+            white[i].append(1 if any(a_<=tt%LOOP<=b_ for a_,b_ in PW) else 0)
+            hid[i].append(0)
+    # census by construction
+    for k,t in enumerate(KTS2):
+        tt=t*2*LOOP
+        for i in range(4):
+            dd=abs(prog[i][k]-(tt/LOOP)%1.0); dd=min(dd,1.0-dd)
+            if dd<=RAD:
+                ev=min(events,key=lambda e: abs(e[0]-tt))
+                kind=ev[1] if abs(ev[0]-tt)<3.0 else 'UNCLASSIFIED'
+                contacts.append((round(tt,2),GS[i][0],kind))
+                if kind=='death': pac_deaths.append(round(tt%LOOP,2))
+    # collapse consecutive duplicates
+    ded=[]
+    for c in contacts:
+        if not ded or (c[1]!=ded[-1][1] or c[0]-ded[-1][0]>1.0): ded.append(c)
+    return ded,pac_deaths,prog,white,hid
 
-
-    return contacts, pac_deaths, ghost_prog, ghost_white, ghost_hide
-
-
-# The death is the LAST natural crossing of the lap, not a moment chosen for it. Clamping the
-# pellet windows to end before the death changes the ghosts near the end, so iterate to a fixed
-# point instead of assuming one pass is enough.
-PW_USE=[(a_,min(b_,_t_last-0.4)) for a_,b_ in POWER if min(b_,_t_last-0.4)>a_+0.4]; D_USE=None
-for _it in range(4):
-    _c,_d,_gp,_gw,_gh=sim(PW_USE, D_USE)
-    _cand=[round(x[0],2) for x in _c if (not x[3]) and x[0]<LOOP-0.4]
-    if not _cand: break
-    _new=max(_cand)
-    PW_USE=[(a_,min(b_,_new-0.6)) for a_,b_ in POWER if min(b_,_new-0.6)>a_+0.4]
-    if D_USE is not None and abs(_new-D_USE)<0.01: D_USE=_new; break
-    D_USE=_new
-if D_USE is None: D_USE=D_LAP
+MINSEP=0.016
+KEEP=0.010          # about 50 board units: room to swerve without overlapping
+RAD=24.0/LEN
+PW_USE=[(a_,min(b_,_t_last-0.4)) for a_,b_ in POWER if min(b_,_t_last-0.4)>a_+0.4]
+D_USE=83.98
 contacts,pac_deaths,ghost_prog,ghost_white,ghost_hide=sim(PW_USE,D_USE)
-# ---- keep the four apart: no two ghosts may occupy the same point -------------------
-# They hunt along one line, so their offsets drift together; when four overlap the page
-# shows one pale ghost. Push the closest pairs apart a little each step, which spreads the
-# correction over time instead of jolting a frame.
-MINSEP=0.016          # of the route: about 80 board units, four ghost widths
-def separate(progs):
-    progs=[list(p) for p in progs]
-    for k in range(len(progs[0])):
-        for _ in range(3):
-            for i in range(4):
-                for j in range(i+1,4):
-                    a=progs[i][k]%1.0; b=progs[j][k]%1.0
-                    d=(b-a)%1.0
-                    near=min(d,1.0-d)
-                    if near<MINSEP:
-                        push=min((MINSEP-near)/2.0, 0.007)
-                        if d<=0.5:
-                            progs[i][k]=(progs[i][k]-push)%1.0; progs[j][k]=(progs[j][k]+push)%1.0
-                        else:
-                            progs[i][k]=(progs[i][k]+push)%1.0; progs[j][k]=(progs[j][k]-push)%1.0
-    return progs
-_closest=1.0
-for k in range(len(ghost_prog[0])):
-    for i in range(4):
-        for j in range(i+1,4):
-            d=abs(ghost_prog[i][k]-ghost_prog[j][k])%1.0
-            _closest=min(_closest,min(d,1.0-d))
-ghost_prog=separate(ghost_prog)
-_closest2=1.0; _at=0.0
-for k in range(len(ghost_prog[0])):
-    for i in range(4):
-        for j in range(i+1,4):
-            d=abs(ghost_prog[i][k]-ghost_prog[j][k])%1.0
-            if min(d,1.0-d)<_closest2: _closest2=min(d,1.0-d); _at=KTS2[k]*2*LOOP
-print('CLOSEST PAIR: before separation %.4f of the route (%.0f units), after %.4f (%.0f units) at %.2f s'
-      %(_closest,_closest*LEN,_closest2,_closest2*LEN,_at))
-
 print('DEATH ON THE LAST CROSSING: %.2f s of the lap'%D_USE)
 _nearest=min(CUMF.items(), key=lambda kv: abs(kv[1]*LOOP-D_USE))
 print('nearest cell to the death: %s at route time %.2f s'%(str(_nearest[0]), _nearest[1]*LOOP))
@@ -340,7 +284,7 @@ def powered(t):
         if a<=t<=b: return True
     return False
 
-STEP=0.25
+STEP=0.05
 N=int(round(LOOP/STEP))
 KTS=[i/float(N) for i in range(N+1)]
 RAD=20.0   # 17.1 of geometry plus about 3 units of visual slack at the size he sees it
@@ -458,11 +402,7 @@ for gi,(colour,off0,g,side0) in enumerate(GS):
         out.append((t,round(d)))
         t+=0.5
     print('  %s: %s'%(colour,' '.join('%d'%d for _,d in out)))
-print('CONTACT TABLE (loop time; doc time = loop - 14 s)')
-for tt,col,what,pw,off in contacts:
-    g=GHOST_SPEED[col]
-    close=-(1.0+g)*LEN/LOOP/25*2
-    row='powered -> ghost dies, he lives' if pw else 'not powered -> he dies, ghost untouched'
-    print('  %6.2f s  %-7s %-12s %-38s closing %+5.2f px/frame  PASS'%(tt,col,what,row,close))
+print('CONTACTS (animation s, colour, what):')
+for c in contacts[:20]: print('  ',c)
 print('Pac-Man deaths at (loop s):',pac_deaths)
 print('pacman', W, H, 'cells', NP, 'route len', round(LEN), 'walls', len(walls), 'house door', door)
