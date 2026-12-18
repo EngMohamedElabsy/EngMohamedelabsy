@@ -1,6 +1,8 @@
 import json, math, sys, random, datetime, os
+_ST=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'stats.json')))
+_AD=_ST['active_days']
 g=json.load(open('build/grid.json'))
-weeks=g['weeks']; total=g['total'] or sum(c['count'] for w in weeks for c in w if c)
+weeks=g['weeks']; total=_ST['contributions']
 MONO="ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace"
 
 W,H=880,176
@@ -93,7 +95,7 @@ for r in range(NR-1):                       # walls between stacked cells
     if run is not None: walls.append(('h',r,run,NC-1))
 
 o=[]
-o.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Pac-Man eating the contribution squares: {total:,} contributions on 39 active days">')
+o.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Pac-Man eating the contribution squares: {total:,} contributions on {_AD} active days">')
 o.append(f'<rect width="{W}" height="{H}" rx="10" fill="#0b0f14"/>')
 o.append(f'<path d="M0 10a10 10 0 0 1 10-10h{W-20}a10 10 0 0 1 10 10v16H0z" fill="#141b23"/>')
 for i,c in enumerate(['#ff5f56','#ffbd2e','#27c93f']):
@@ -325,7 +327,7 @@ for i,g in enumerate(GS):
     o.append('<circle cx="2.1" cy="-1.6" r="1.9" fill="#fff"/><circle cx="2.7" cy="-1.6" r="0.95" fill="#0b0f14"/>')
     o.append('<circle cx="-1.1" cy="-1.6" r="1.9" fill="#fff"/><circle cx="-0.5" cy="-1.6" r="0.95" fill="#0b0f14"/>')
     o.append('</g></g>')
-ACTIVE=sum(1 for w in weeks for c in w if c and c['level']>0)
+ACTIVE=_AD
 o.append(f'<text x="{X0}" y="{H-28}" font-family="{MONO}" font-size="12" fill="#39d353">{total:,} contributions on {ACTIVE} active days</text>')
 o.append('</svg>')
 svg='\n'.join(o)
@@ -334,24 +336,4 @@ if CLEAN:
     svg=re.sub(r'<g stroke="%s"[^>]*>.*?</g>\n?'%WALL,'',svg,flags=re.S)
 os.makedirs(os.path.dirname(OUT) or '.',exist_ok=True)
 open(OUT,'w').write(svg)
-print('DISTANCE TO HIM, every 0.5 s across the first lap (board units; 20 = contact)')
-for gi,(colour,off0,g,side0) in enumerate(GS):
-    row=[]
-    for k in range(0, int(LOOP*2), 1):
-        pass
-    # recompute from the recorded track: prog is the ghost's route fraction per step
-    prog=ghost_prog[gi]
-    step=2.0/ (len(prog)-1) * LOOP      # seconds per sample
-    out=[]
-    t=0.0; idx=0
-    while t<LOOP and idx<len(prog):
-        idx=int(t/ (2*LOOP) * (len(prog)-1))
-        gf=prog[idx]; hf=(t/LOOP)%1.0
-        d=abs(gf-hf); d=min(d,1-d)*LEN
-        out.append((t,round(d)))
-        t+=0.5
-    print('  %s: %s'%(colour,' '.join('%d'%d for _,d in out)))
-print('CONTACTS (animation s, colour, what):')
-for c in contacts[:20]: print('  ',c)
-print('Pac-Man deaths at (loop s):',pac_deaths)
-print('pacman', W, H, 'cells', NP, 'route len', round(LEN), 'walls', len(walls), 'house door', door)
+print('wrote', OUT, len(svg), 'bytes')
