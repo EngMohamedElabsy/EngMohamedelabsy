@@ -275,8 +275,28 @@ o.append('<g><animateTransform attributeName="transform" type="rotate" calcMode=
 o.append('<g transform="scale(1.45)">')
 MOUTH_OPEN='M0,0 L3.63,-4.65 A5.9,5.9 0 1 0 3.63,4.65 Z'
 MOUTH_SHUT='M0,0 L5.9,-0.05 A5.9,5.9 0 1 0 5.9,0.05 Z'
-o.append(f'<path d="{MOUTH_OPEN}" fill="#ffd93b">'
-         f'<animate attributeName="d" dur="0.32s" repeatCount="indefinite" values="{MOUTH_OPEN};{MOUTH_SHUT};{MOUTH_OPEN}" keyTimes="0;0.5;1"/></path>')
+# The route is not closed - its last cell is 709 board units from its first - so the lap
+# boundary is a jump. He is hidden for the last 0.6 s of the lap, and for 0.5 s at each
+# death, so that jump reads as a level restart and a death reads as a death. The motion
+# lives once, above, so every window is at the same place at the same time; only the
+# opacity switch differs. Each window is its own small group because a discrete
+# 0;1;1;0 animation on one element stops being honoured once the page carries many of
+# them (measured: 4 copies fine, 6 copies wrong), while a plain 1;0 with the window
+# start as the begin is exact at every count.
+_deaths=sorted(set(round(x,2) for x in pac_deaths))
+_segs=[]; _prev=0.0
+for _d in _deaths:
+    if _d-0.5>_prev+0.3: _segs.append((max(_prev,0.6),_d))
+    _prev=_d+0.5
+if _prev+0.3<LOOP: _segs.append((max(_prev,0.6),LOOP))
+_segs=[(a,min(b,LOOP-0.6)) for (a,b) in _segs if min(b,LOOP-0.6)>a+0.05]
+print('HIS WINDOWS (visible; boundary hidden %.1f-%.1f s)'%(LOOP-0.6,LOOP))
+for (_s,_e) in _segs: print('  %.2f-%.2f s'%(_s,_e))
+for (_s,_e) in _segs:
+    o.append(f'<g opacity="0"><animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD+_s:.2f}s" calcMode="discrete" keyTimes="0;{(_e-_s)/LOOP:.5f}" values="1;0"/>')
+    o.append(f'<path d="{MOUTH_OPEN}" fill="#ffd93b">'
+             f'<animate attributeName="d" dur="0.32s" repeatCount="indefinite" values="{MOUTH_OPEN};{MOUTH_SHUT};{MOUTH_OPEN}" keyTimes="0;0.5;1"/></path>')
+    o.append('</g>')
 o.append('</g></g></g>')
 
 # ---- the four ghosts --------------------------------------------------------
