@@ -158,228 +158,173 @@ POWER.sort()
 # no pellet window may run into the death at the end of the lap, or the ghost that catches
 # him there would be eaten instead of killing him
 POWER=[(a_,min(b_,D_LAP-0.6)) for a_,b_ in POWER if min(b_,D_LAP-0.6)>a_+0.4]
-PELLET_CELLS=sorted(PELLET)
+# the first pellet goes on the corner he reaches soonest after ~8 s, so the ghost that lives
+# there is close enough to be caught inside the white window
+CORNERS0={'ff4d4d':(NC-1,0),'ffb74d':(0,0),'4dd0e1':(0,NR-1),'ff9ff3':(NC-1,NR-1)}
+_cands=[(abs(CUMF[c]*LOOP-12.0), c) for c in CUMF]
+_early=min(_cands)
+PELLET_CELLS=sorted(set(list(PELLET)+[_early[1]]))
+print('early pellet cell', _early[1], 'at %.1f s'%(CUMF[_early[1]]*LOOP))
 
-# ---- the four ghosts: running the route at him, head on ---------------------
-# a ghost travels backwards along the route while he travels forwards, so the gap
-# closes at the sum of the two speeds. that is a pursuit you can measure: the
-# distance between them falls frame by frame before every contact.
-STEP=0.1
-def powered(t):
-    for a,b in POWER:
-        if a<=t<=b: return True
-    return False
-N2=int(round(2*LOOP/STEP))
-KTS2=[i/float(N2) for i in range(N2+1)]
-def powered2(tt): return powered(tt % LOOP)
-def window_end2(tt):
-    m=tt%LOOP
-    for a_,b_ in POWER:
-        if a_<=m<=b_: return tt+(b_-m)
-    return -1.0
-# (colour, first offset, speed factor, side) - 'head' comes at him along the route,
-# 'behind' overtakes him from behind faster than he moves. both close on him.
-POWER_STARTS=[a_ for a_,b_ in POWER]+[a_+LOOP for a_,b_ in POWER]
-GS=[('ff4d4d', 0.500,0.78,'head'),
-    ('ff9ff3', 0.340,0.70,'head'),
-    ('4dd0e1', 0.520,0.86,'head'),
-    ('ffb74d', 0.700,0.74,'head')]
-GHOST_SPEED={c:g for c,_,g,_ in GS}
-FRIGHT=0.55   # frightened ghosts move at 55% of their hunting pace
-REV=0.9       # seconds a ghost runs the other way after a pellet is eaten
-def sim(PW, D):
-    """The offset model, authored explicitly. His route position is s=t/LOOP; a ghost sits at
-    s + d(t)/LEN, where d is a lead/lag in route units that I write down as a smooth curve
-    through control points. d only reaches zero at a designated event, so the only overlaps
-    that can exist are the events - by construction, not by checking."""
-    events=[]
-    for lap in (0,1):
-        for a_,b_ in PW: events.append((lap*LOOP+min(a_+0.9,b_-0.4),'eaten'))
-        if D is not None: events.append((lap*LOOP+D,'death'))
-    events.sort()
-    prog=[[],[],[],[]]; white=[[],[],[],[]]; hid=[[],[],[],[]]
-    contacts=[]; pac_deaths=[]
-    def dcurve(cps,t):
-        if t<=cps[0][0]: return cps[0][1]
-        for (t0,d0),(t1,d1) in zip(cps,cps[1:]):
-            if t0<=t<=t1:
-                u=(t-t0)/(t1-t0) if t1>t0 else 0.0
-                u=0.5-0.5*math.cos(math.pi*u)      # smooth, no corners
-                return d0+(d1-d0)*u
-        return cps[-1][1]
-    for i in range(4):
-        mine=[e for k,e in enumerate(events) if k%4==i]
-        cps=[(0.0,900.0)]
-        pts=[0.0]+[e[0] for e in mine]+[2*LOOP]
-        for k in range(len(pts)-1):
-            t0,t1=pts[k],pts[k+1]
-            if k<len(mine):
-                cps += [(t1-0.8,45.0),(t1,0.0),(t1+0.30,900.0)]   # it gets him / he eats it
-            else:
-                cps += [(t0+0.35*(t1-t0),180.0),(t0+0.70*(t1-t0),45.0),(t1,900.0)]
-        for t in KTS2:
-            tt=t*2*LOOP
-            d=dcurve(cps,tt)
-            prog[i].append(((tt/LOOP)+d/LEN)%1.0)
-            white[i].append(1 if any(a_<=tt%LOOP<=b_ for a_,b_ in PW) else 0)
-            hid[i].append(0)
-    # census by construction
-    for k,t in enumerate(KTS2):
-        tt=t*2*LOOP
-        for i in range(4):
-            dd=abs(prog[i][k]-(tt/LOOP)%1.0); dd=min(dd,1.0-dd)
-            if dd<=RAD:
-                ev=min(events,key=lambda e: abs(e[0]-tt))
-                _pw=any(a_<=tt%LOOP<=b_ for a_,b_ in PW)
-                if ev[1]=='eaten' and not _pw: kind='DEFECT: eaten while coloured'
-                elif ev[1]=='death' and _pw: kind='DEFECT: death while frightened'
-                elif abs(ev[0]-tt)<3.0: kind=ev[1]
-                else: kind='UNCLASSIFIED'
-                contacts.append((round(tt,2),GS[i][0],kind))
-                if kind=='death': pac_deaths.append(round(tt%LOOP,2))
-    # collapse consecutive duplicates
-    ded=[]
-    for c in contacts:
-        if not ded or (c[1]!=ded[-1][1] or c[0]-ded[-1][0]>1.0): ded.append(c)
-    return ded,pac_deaths,prog,white,hid
 
-MINSEP=0.016
-KEEP=0.010          # about 50 board units: room to swerve without overlapping
-RAD=24.0/LEN
-PW_USE=[(a_,min(b_,_t_last-0.4)) for a_,b_ in POWER if min(b_,_t_last-0.4)>a_+0.4]
-D_USE=83.98
-contacts,pac_deaths,ghost_prog,ghost_white,ghost_hide=sim(PW_USE,D_USE)
-print('DEATH ON THE LAST CROSSING: %.2f s of the lap'%D_USE)
-_nearest=min(CUMF.items(), key=lambda kv: abs(kv[1]*LOOP-D_USE))
-print('nearest cell to the death: %s at route time %.2f s'%(str(_nearest[0]), _nearest[1]*LOOP))
-_D_AT=D_USE
-
-# ---- the pellets: one per day cell, coloured by that day's contribution level ----
+# ---- the game: he runs the route, four ghosts hunt him from their own corners ---------
 BASE=14.0
 LEAD=-BASE
-back=BACK/LOOP
+STEP=0.1
+NST=int(round(LOOP/STEP))
+CORNERS={'ff4d4d':(NC-1,0),'ffb74d':(0,0),'4dd0e1':(0,NR-1),'ff9ff3':(NC-1,NR-1)}
+GS=[('ff4d4d',0.34),('ffb74d',0.28),('4dd0e1',0.38),('ff9ff3',0.25)]
+PR_R=8.6                      # ghost radius in board units
+TOUCH=PR+PR_R                 # his radius + a ghost's
+RAD=24.0
+def route_point(f):
+    d=f*LEN; acc=0.0
+    for i in range(len(pts)-1):
+        seg=math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1])
+        if acc+seg>=d:
+            u=(d-acc)/seg
+            return (pts[i][0]+(pts[i+1][0]-pts[i][0])*u, pts[i][1]+(pts[i+1][1]-pts[i][1])*u)
+        acc+=seg
+    return pts[-1]
+# every ghost lives on the route as a fraction; its corner is the route point nearest its cell
+def nearest_f(cell):
+    tx,ty=px(*cell),py(cell[1])
+    return min(((abs(route_point(i/400.0)[0]-tx)+abs(route_point(i/400.0)[1]-ty)), i/400.0) for i in range(400))[1]
+LEAVE={'ff4d4d':0.0,'ff9ff3':7.0,'4dd0e1':14.0,'ffb74d':21.0}
+gh=[]
+for (c,g) in GS:
+    cc=CORNERS[c]
+    gh.append({'c':c,'g':g,'f':nearest_f(cc),'home':nearest_f(cc),'mode':'home','leave':LEAVE[c]})
+his_f=0.0; prog_max=0.0; FIRST={}
+runs=[]; run_start=0.0; deaths=[]; events=[]; windows=[]; blink=-1.0
+track=[[],[],[],[]]; wtrack=[[],[],[],[]]
+pellet_t=[(CUMF[cell]-LEAD_TOUCH, cell) for cell in PELLET_CELLS]
+pellet_done=set()
+MINS=80.0
+for k in range(NST):
+    t=k*STEP; m=t%LOOP
+    for (pt,cell) in pellet_t:
+        if cell not in pellet_done and prog_max>=pt-1e-9:
+            pellet_done.add(cell); windows.append((t,t+9.0))
+
+    pw=any(a<=t<=b for a,b in windows)
+    if t>=blink:
+        his_f=min(1.0,his_f+STEP/LOOP)
+        if his_f>prog_max:
+            for cell,f in CUMF.items():
+                if cell not in FIRST and prog_max<f<=his_f: FIRST[cell]=t
+            prog_max=his_f
+    for i,g in enumerate(gh):
+        if g['mode']=='home':
+            g['f']=g['home']
+            if t>=g['leave']: g['mode']='hunt'
+        elif g['mode']=='back':
+            d=(g['home']-g['f'])%1.0
+            stepd=min(min(d,1.0-d), 1.8*STEP/LOOP)
+            g['f']=(g['f']+(stepd if d<=0.5 else -stepd))%1.0
+            if min((g['home']-g['f'])%1.0,(g['f']-g['home'])%1.0)<1e-5: g['f']=g['home']; g['mode']='home'; g['leave']=t+8.0
+        else:
+            d=(his_f-g['f'])%1.0
+            sgn=1.0 if d<=0.5 else -1.0
+            sp=(0.55 if pw else 1.45)*STEP/LOOP      # frightened: toward him, head on
+            g['f']=(g['f']+sgn*sp)%1.0
+            if t>=blink and min((his_f-g['f'])%1.0,(g['f']-his_f)%1.0)*LEN<=RAD:
+                if pw:
+                    events.append((round(t,2),g['c'],'eaten')); g['mode']='back'
+                else:
+                    events.append((round(t,2),g['c'],'death')); deaths.append(round(m,2))
+                    runs.append((run_start,t)); blink=t+0.5; run_start=t+0.5
+                    his_f=0.0
+                    for g2 in gh:
+                        g2['mode']='back'
+                    break
+    # separation along the route: push, never skip
+    for _ in range(6):
+        for i in range(4):
+            for j in range(i+1,4):
+                d=(gh[j]['f']-gh[i]['f'])%1.0
+                near=min(d,1.0-d)*LEN
+                if near<MINS:
+                    push=(MINS-near)/2.0/LEN
+                    if d<=0.5: gh[i]['f']=(gh[i]['f']-push)%1.0; gh[j]['f']=(gh[j]['f']+push)%1.0
+                    else:      gh[i]['f']=(gh[i]['f']+push)%1.0; gh[j]['f']=(gh[j]['f']-push)%1.0
+    for i in range(4):
+        track[i].append(gh[i]['f']); wtrack[i].append(1 if pw else 0)
+runs.append((run_start,min(LOOP,NST*STEP)))
+for i in range(4):
+    while len(track[i])<NST: track[i].append(track[i][-1]); wtrack[i].append(wtrack[i][-1])
+print('RUNS:',[(round(a,1),round(b,1)) for a,b in runs])
+print('DEATHS per lap:',[round(d,1) for d in deaths[:12]],'... total',len(deaths))
+print('EVENTS:',[(e[0],e[2]) for e in events[:12]])
+print('COVERAGE: %d of %d cells'%(len(FIRST),len(CUMF)))
+# census: overlaps between him and each ghost at every step
+ov=[]
+for k in range(min(NST,len(track[0]))):
+    t=k*STEP; f=0.0
+    for (a,b) in runs:
+        if a<=t<=b: f=min(1.0,(t-a)/LOOP); break
+    for i,g in enumerate(gh):
+        d=(track[i][k]-f)%1.0; d=min(d,1.0-d)*LEN
+        if d<=RAD: ov.append((round(t,1),GS[i][0]))
+runs_ov=[]
+for t,c in ov:
+    if not runs_ov or c!=runs_ov[-1][1] or t-runs_ov[-1][0]>0.6: runs_ov.append((t,c))
+print('OVERLAP RUNS:',runs_ov[:14])
+
+# ---- emission ------------------------------------------------------------------------
 o.append('<g>')
 for r in range(NR):
     for c in range(NC):
         wk=weeks[c] if c<len(weeks) else None
         cell=wk[r] if wk and r<len(wk) else None
         lvl=cell['level'] if cell else 0
-        t=eaten(c,r)-LEAD_TOUCH
-        if t*LOOP > _D_AT: t=None
-        # keyTimes must end at exactly 1 or Chrome drops the whole animation
+        t=FIRST.get((c,r))
         if t is None:
-            o.append(f'<rect x="{px(c,r)-4:.1f}" y="{py(r)-4:.1f}" width="8" height="8" rx="1.7" fill="{lev(lvl)}"/>')
-            continue
-        k1=min(max(t,0.0006),0.9990)
-        k2=min(k1+0.0004,0.9992)
-        k3=min(max(k1+back,k2+0.001),0.9985)
-        k4=min(k3+0.0004,0.9995)
+            o.append(f'<rect x="{px(c,r)-4:.1f}" y="{py(r)-4:.1f}" width="8" height="8" rx="1.7" fill="{lev(lvl)}"/>'); continue
+        k1=min(max(t/LOOP,0.0006),0.9990); k2=min(k1+0.0004,0.9992)
+        k3=min(max(k1+BACK/LOOP,k2+0.001),0.9985); k4=min(k3+0.0004,0.9995)
         an=(f'<animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD}s" '
             f'values="1;1;0;0;1;1" keyTimes="0;{k1:.4f};{k2:.4f};{k3:.4f};{k4:.4f};1"/>')
         o.append(f'<rect x="{px(c,r)-4:.1f}" y="{py(r)-4:.1f}" width="8" height="8" rx="1.7" fill="{lev(lvl)}">{an}</rect>')
 o.append('</g>')
-
-# ---- Pac-Man: path, facing, and a flash at every contact --------------------
 o.append(f'<path id="run" d="{PATH}" fill="none" stroke="none"/>')
-
-def eaten(c,r): return CUMF[(c,r)]
-def powered(t):
-    for a,b in POWER:
-        if a<=t<=b: return True
-    return False
-
-STEP=0.05
-N=int(round(LOOP/STEP))
-KTS=[i/float(N) for i in range(N+1)]
-RAD=20.0   # 17.1 of geometry plus about 3 units of visual slack at the size he sees it
-def contact(g,k): return abs(g-k)*LEN<=RAD
-
-GH=[('ff4d4d',[26.0,58.0],1.00,0.045),
-    ('ff9ff3',[12.0,40.0,70.0],0.98,0.070),
-    ('4dd0e1',[20.0,48.0,78.0],1.01,0.095),
-    ('ffb74d',[34.0,64.0],0.99,0.120)]
-# each ghost holds an offset along the route: negative = behind him, positive = ahead.
-# the offset closes to zero at its scheduled contact times, then opens again.
-# ---- his run: the continuous motion he has always had ------------------------
 _cum=[0.0]
 for _i in range(len(pts)-1):
-    _cum.append(_cum[-1]+math.hypot(pts[_i+1][0]-pts[_i][0], pts[_i+1][1]-pts[_i][1]))
-_ang=[]
-for _i in range(len(pts)-1):
-    _dx=pts[_i+1][0]-pts[_i][0]; _dy=pts[_i+1][1]-pts[_i][1]
-    _ang.append(round(math.degrees(math.atan2(_dy,_dx))))
+    _cum.append(_cum[-1]+math.hypot(pts[_i+1][0]-pts[_i][0],pts[_i+1][1]-pts[_i][1]))
+_ang=[round(math.degrees(math.atan2(pts[_i+1][1]-pts[_i][1],pts[_i+1][0]-pts[_i][0]))) for _i in range(len(pts)-1)]
 _rk=[0.0]; _rv=['%d'%_ang[0]]
 for _i in range(1,len(_ang)):
     if _ang[_i]!=_ang[_i-1]:
         _rk.append(min(_cum[_i]/LEN,0.9995)); _rv.append('%d'%_ang[_i])
 if _rk[-1]<0.9999: _rk.append(1.0); _rv.append('%d'%_ang[-1])
-# ONE visible stretch for the whole lap. A death no longer blanks him: cells keep vanishing
-# on his motion timeline, so blanking him at a death leaves cells disappearing with nobody
-# there to eat them - measured: 20 such cells a lap. The only blank is the 0.6 s at the lap
-# boundary, which hides the 709-unit reset.
-_deaths=sorted(set(round(x,2) for x in pac_deaths))
-_segs=[(0.0, min(_D_AT, LOOP-0.05))]   # visible all lap, then the death takes him to the restart
-
 MOUTH_OPEN='M0,0 L3.63,-4.65 A5.9,5.9 0 1 0 3.63,4.65 Z'
 MOUTH_SHUT='M0,0 L5.9,-0.05 A5.9,5.9 0 1 0 5.9,0.05 Z'
-# Every window is a copy of the same motion with its OWN fixed phase, chosen at build
-# time: at the switch the copy on screen is the one furthest from the place he died.
-# Deterministic, varied, and no random landing points.
-# One geometry for every copy: the cells are eaten on the single motion timeline, so a
-# copy at any other phase would blank cells he is nowhere near. Phase 0 everywhere.
-_phases=[0.0]
-print('HIS WINDOWS: start, death before it, phase chosen')
-for _segs_i,(_s,_e) in enumerate(_segs):
-    _death=max([d for d in _deaths if d<=_s], default=0.0)
-    _here=(_death%LOOP)/LOOP
-    _cands=[]
-    for ph in _phases:
-        pos=((_s+LEAD)/LOOP+ph)%1.0
-        gap=abs(pos-_here); gap=min(gap,1.0-gap)
-        if gap>=0.35: _cands.append((gap,ph,pos))
-    if not _cands:
-        _cands=[(0.0,0.0,0.0)]
-    best=_cands[len(_segs_i)%len(_cands)] if False else _cands[min(len(_cands)-1, 0)]
-    # rotate through the phases that land far enough away, so the landings vary
-    best=_cands[_segs_i % len(_cands)]
-    print('  %.2f-%.2f s  died at %.2f  phase %.4f  lands %.2f of the route'%(_s,_e,_death,best[1],best[2]))
-    o.append('<g opacity="0">' if _e-_s < LOOP-0.01 else '<g>')
-    o.append(f'<animateMotion dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD-best[1]*LOOP:.2f}s"><mpath href="#run"/></animateMotion>')
-    if _e-_s < LOOP-0.01:
-        o.append(f'<animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD+_s:.2f}s" calcMode="discrete" keyTimes="0;{(_e-_s)/LOOP:.5f}" values="1;0"/>')
-    o.append(f'<g><animateTransform attributeName="transform" type="rotate" calcMode="discrete" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD-best[1]*LOOP:.2f}s" keyTimes="{";".join("%.5f"%v for v in _rk)}" values="{";".join(_rv)}"/>')
+for (a,b) in runs:
+    if b-a<0.3: continue
+    o.append('<g opacity="0">')
+    o.append(f'<animateMotion dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD+a:.2f}s"><mpath href="#run"/></animateMotion>')
+    o.append(f'<animate attributeName="opacity" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD+a:.2f}s" calcMode="discrete" keyTimes="0;{(b-a)/LOOP:.5f}" values="1;0"/>')
+    o.append(f'<g><animateTransform attributeName="transform" type="rotate" calcMode="discrete" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD+a:.2f}s" keyTimes="{";".join("%.5f"%v for v in _rk)}" values="{";".join(_rv)}"/>')
     o.append('<g transform="scale(1.45)">')
-    o.append(f'<path d="{MOUTH_OPEN}" fill="#ffd93b">'
-             f'<animate attributeName="d" dur="0.32s" repeatCount="indefinite" values="{MOUTH_OPEN};{MOUTH_SHUT};{MOUTH_OPEN}" keyTimes="0;0.5;1"/></path>')
+    o.append(f'<path d="{MOUTH_OPEN}" fill="#ffd93b"><animate attributeName="d" dur="0.32s" repeatCount="indefinite" values="{MOUTH_OPEN};{MOUTH_SHUT};{MOUTH_OPEN}" keyTimes="0;0.5;1"/></path>')
     o.append('</g></g></g>')
-
-# ---- the four ghosts --------------------------------------------------------
 GHOST='M-6,6 L-6,0 A6,6 0 0 1 6,0 L6,6 L4.0,4.2 L2.0,6 L0,4.2 L-2.0,6 L-4.0,4.2 Z'
-for gi,(colour,off0,g,side0) in enumerate(GS):
-    prog=ghost_prog[gi]; white=ghost_white[gi]; hide=ghost_hide[gi]
+for i,g in enumerate(GS):
+    tr=track[i]
+    kts=';'.join('%.5f'%(k/(len(tr)-1)) for k in range(len(tr)))
+    kps=';'.join('%.5f'%v for v in tr)
     o.append('<g>')
-    o.append('<animateMotion dur="%ss" repeatCount="indefinite" begin="%.1fs" calcMode="linear" keyTimes="%s" keyPoints="%s"><mpath href="#run"/></animateMotion>'
-             %(2*LOOP,LEAD,';'.join('%.5f'%v for v in KTS2),';'.join('%.5f'%v for v in prog)))
-    # white the instant the pellet is eaten, its own colour the instant the window ends
-    wk=[0.0]; wv=['#%s'%colour]
-    for i in range(1,len(white)):
-        if white[i]!=white[i-1]:
-            wk.append(KTS2[i]); wv.append('#f4f7ff' if white[i] else '#%s'%colour)
+    o.append(f'<animateMotion dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD}s" calcMode="linear" keyTimes="{kts}" keyPoints="{kps}"><mpath href="#run"/></animateMotion>')
+    wk=[0.0]; wv=['#%s'%g[0]]
+    for k in range(1,len(tr)):
+        if wtrack[i][k]!=wtrack[i][k-1]:
+            wk.append(k/(len(tr)-1)); wv.append('#f4f7ff' if wtrack[i][k] else '#%s'%g[0])
     if wk[-1]<0.9999: wk.append(1.0); wv.append(wv[-1])
     o.append('<g transform="scale(1.52)">')
-    o.append(f'<path d="{GHOST}" fill="#{colour}">'
-             f'<animate attributeName="fill" dur="{2*LOOP}s" repeatCount="indefinite" begin="{LEAD}s" calcMode="discrete" keyTimes="{";".join("%.5f"%v for v in wk)}" values="{";".join(wv)}"/></path>')
+    o.append(f'<path d="{GHOST}" fill="#{g[0]}"><animate attributeName="fill" dur="{LOOP}s" repeatCount="indefinite" begin="{LEAD}s" calcMode="discrete" keyTimes="{";".join("%.5f"%v for v in wk)}" values="{";".join(wv)}"/></path>')
     o.append('<circle cx="2.1" cy="-1.6" r="1.9" fill="#fff"/><circle cx="2.7" cy="-1.6" r="0.95" fill="#0b0f14"/>')
     o.append('<circle cx="-1.1" cy="-1.6" r="1.9" fill="#fff"/><circle cx="-0.5" cy="-1.6" r="0.95" fill="#0b0f14"/>')
-    ak=[0.0]; av=['1']
-    for i in range(1,len(hide)):
-        if hide[i]!=hide[i-1]:
-            ak.append(KTS2[i]); av.append('0' if hide[i] else '1')
-    if ak[-1]<0.9999: ak.append(1.0); av.append(av[-1])
-    if len(av)>1:
-        o.append(f'<animate attributeName="opacity" dur="{2*LOOP}s" repeatCount="indefinite" begin="{LEAD}s" calcMode="discrete" keyTimes="{";".join("%.5f"%v for v in ak)}" values="{";".join(av)}"/>')
     o.append('</g></g>')
-
 ACTIVE=sum(1 for w in weeks for c in w if c and c['level']>0)
 o.append(f'<text x="{X0}" y="{H-28}" font-family="{MONO}" font-size="12" fill="#39d353">{total:,} contributions on {ACTIVE} active days</text>')
 o.append('</svg>')
