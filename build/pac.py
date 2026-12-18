@@ -245,7 +245,11 @@ for gi,(colour,off0,g,side) in enumerate(GS):
                 contacts.append((round(tt,2),colour,'passes him',False,side))
             # comes back from a different side and a different distance each time
             side='head'
-            off=rnd.uniform(0.10,0.24)   # capped: never more than ~1200 units ahead, so it is always closing
+            # each ghost comes back the way its own behaviour hunts
+            if colour=='ff4d4d':   off=rnd.uniform(0.08,0.14)    # straight at him
+            elif colour=='ff9ff3': off=rnd.uniform(0.18,0.28)    # aims ahead of him
+            elif colour=='4dd0e1': off=rnd.uniform(0.30,0.42)    # comes from further round, flanks
+            else:                  off=rnd.uniform(0.10,0.50)    # wanders in and out
         h=1.0 if (dead_until>0 and tt<dead_until) else 0.0
         prog.append((t+off)%1.0); white.append(pw); hide.append(h); alpha.append(1.0)
     print('ghost %s starts %s at %.2f of his pace'%(colour,side,g))
