@@ -215,11 +215,13 @@ GS=[('ff4d4d', 0.120,0.78,'head'),
     ('4dd0e1', 0.520,0.86,'head'),
     ('ffb74d', 0.700,0.74,'head')]
 GHOST_SPEED={c:g for c,_,g,_ in GS}
+FRIGHT=0.55   # frightened ghosts move at 55% of their hunting pace
+REV=0.9       # seconds a ghost runs the other way after a pellet is eaten
 rnd=random.Random(SEED+11); contacts=[]; pac_deaths=[]; lap_deaths={}
 ghost_prog=[]; ghost_white=[]; ghost_alpha=[]; ghost_hide=[]
 for gi,(colour,off0,g,side) in enumerate(GS):
     off=off0; prog=[]; white=[]; alpha=[]; hide=[]; dead_until=-1.0; charged_until=-1.0
-    charge_at=-1.0
+    charge_at=-1.0; rev_until=-1.0; eaten_until=-1.0
     for t in KTS2:
         tt=t*(2*LOOP)
         pw=powered2(tt)
@@ -228,13 +230,18 @@ for gi,(colour,off0,g,side) in enumerate(GS):
             st=(tt%LOOP)
             for a_,b_ in POWER:
                 if a_<=st<=b_:
-                    if charge_at<0 or charge_at<tt-1.0: charge_at=tt+gi*1.4
+                    # the pellet turns him round the moment it is eaten: for REV seconds
+                    # he runs the other way, then he flees at the frightened speed
+                    if rev_until<tt-1.0: rev_until=tt+REV
                     break
-        if pw and tt>=charge_at and off>0.05: off=0.05
         rate=(1.0+g) if side=='head' else (g-1.0)
         # the ghost's own speed along the route must be g x his, and the timeline now
         # spans two laps, so the offset has to give back the timeline's own advance too
-        off-=((2.0*g+1.0)/(2.0*LOOP))*STEP
+        _d=((2.0*g+1.0)/(2.0*LOOP))*STEP
+        if pw:
+            _d*=FRIGHT                      # frightened: slower than his normal pace
+            if tt<rev_until: _d=-_d          # and, for a moment, going the other way
+        off-=_d
         if off<=0.0:
             if pw:
                 contacts.append((round(tt,2),colour,'ghost dies',True,side)); dead_until=tt+0.45
@@ -246,12 +253,14 @@ for gi,(colour,off0,g,side) in enumerate(GS):
             # comes back from a different side and a different distance each time
             side='head'
             # each ghost comes back the way its own behaviour hunts
-            if colour=='ff4d4d':   off=rnd.uniform(0.08,0.14)    # straight at him
-            elif colour=='ff9ff3': off=rnd.uniform(0.18,0.28)    # aims ahead of him
-            elif colour=='4dd0e1': off=rnd.uniform(0.30,0.42)    # comes from further round, flanks
-            else:                  off=rnd.uniform(0.10,0.50)    # wanders in and out
+            if colour=='ff4d4d':   off=rnd.uniform(0.03,0.08)    # straight at him
+            elif colour=='ff9ff3': off=rnd.uniform(0.10,0.18)    # aims ahead of him
+            elif colour=='4dd0e1': off=rnd.uniform(0.18,0.30)    # comes from further round, flanks
+            else:                  off=rnd.uniform(0.05,0.35)    # wanders in and out
+        if dead_until>0 and tt<dead_until: eaten_until=dead_until
         h=1.0 if (dead_until>0 and tt<dead_until) else 0.0
-        prog.append((t+off)%1.0); white.append(pw); hide.append(h); alpha.append(1.0)
+        _w = pw and not (0<=eaten_until and tt>=eaten_until and tt<window_end2(eaten_until))
+        prog.append((t+off)%1.0); white.append(_w); hide.append(h); alpha.append(1.0)
     print('ghost %s starts %s at %.2f of his pace'%(colour,side,g))
     ghost_prog.append(prog); ghost_white.append(white); ghost_alpha.append(alpha); ghost_hide.append(hide)
 
