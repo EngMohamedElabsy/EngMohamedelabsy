@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="assets/banner-949c87d.svg" width="820" alt="Mohamed Elabsy, AI Engineer and Data Analyst" />
+  <img src="assets/banner-a436c20.svg" width="820" alt="Mohamed Elabsy" />
 </p>
 
 <p align="center">
-  <img src="assets/pacman-a9343cd.svg" width="724" alt="Pac-Man eating the contribution squares, last 12 months" />
+  <img src="assets/pacman-2e2ef81.svg" width="724" alt="Pac-Man eating the contribution squares, last 12 months" />
 </p>
 
 <p align="center">
