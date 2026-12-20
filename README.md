@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner-a436c20.svg" width="820" alt="Mohamed Elabsy" />
+  <img src="assets/banner-949c87d.svg" width="820" alt="Mohamed Elabsy" />
 </p>
 
 <p align="center">
@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/numbers-c1c12a7.svg" width="700" alt="Commits, pull requests, issues, repositories, and the languages, tools and libraries used in the public repos" />
+  <img src="assets/numbers-2739959.svg" width="700" alt="Commits, pull requests, issues, repositories, and the languages, tools and libraries used in the public repos" />
 </p>
 
 ## About
