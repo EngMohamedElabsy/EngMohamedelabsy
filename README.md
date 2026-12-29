@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/numbers-5b82772.svg" width="700" alt="Commits, pull requests, issues, repositories, and the languages, tools and libraries used in the public repos" />
+  <img src="assets/numbers-1c91735.svg" width="700" alt="Commits, pull requests, issues, repositories, and the languages, tools and libraries used in the public repos" />
 </p>
 
 ## About
