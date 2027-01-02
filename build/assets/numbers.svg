@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="700" height="1284" viewBox="0 0 700 1284" role="img" aria-label="7,175 commits, 2,315 pull requests, 1,178 issues, 7 repositories; languages by share of code, then the machine learning and data, front end, back end, tools and devops in the public repos">
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="1284" viewBox="0 0 700 1284" role="img" aria-label="7,177 commits, 2,315 pull requests, 1,178 issues, 7 repositories; languages by share of code, then the machine learning and data, front end, back end, tools and devops in the public repos">
 <style>@media (prefers-reduced-motion: no-preference){.bar{animation:barfill 1.1s cubic-bezier(.25,.8,.25,1) both}@keyframes barfill{from{width:0px}}}</style>
 <rect width="700" height="1284" rx="10" fill="#0b0f14"/>
-<text x="26" y="60" font-family="ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="30" fill="#e6edf3">7,175</text>
+<text x="26" y="60" font-family="ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="30" fill="#e6edf3">7,177</text>
 <text x="26" y="84" font-family="ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="22" letter-spacing="1.0" fill="#8b949e">COMMITS</text>
 <text x="188" y="60" font-family="ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="30" fill="#e6edf3">2,315</text>
 <text x="188" y="84" font-family="ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="22" letter-spacing="1.0" fill="#8b949e">PULL REQS</text>
